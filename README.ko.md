@@ -1,5 +1,8 @@
 # ab-seq-selfcheck
 
+**브라우저에서 바로 쓰기: [AbCheck](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)** — 설치 없음. 분석은 페이지 안에서 돌고 서열은
+어디로도 보내지 않는다. 같은 페이지가 이 저장소의 [`web/abcheck.html`](web/abcheck.html) 이다.
+
 항체 가변도메인(VH/VL) 서열의 **CDR 위치**와 **developability liability** 를 보여주는
 스크리닝 도구. 후보 선별 단계에서 "이 서열 일단 괜찮은지" 30초 만에 보는 용도다.
 
@@ -7,9 +10,6 @@
 서열도 밖으로 나가지 않는다.
 
 **[English](README.md)** · 한국어
-
-**브라우저에서 바로 쓰기: [AbCheck](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)** — 설치 없음. 분석은 페이지 안에서 돌고 서열은
-어디로도 보내지 않는다. 같은 페이지가 이 저장소의 [`web/abcheck.html`](web/abcheck.html) 이다.
 
 ![브라우저의 AbCheck: FASTA 로 붙여넣은 항체 8개가 VH+VL 짝으로, 체인마다 선별 결과와 함께 나온 화면](docs/img/app-list.png)
 

@@ -1,5 +1,9 @@
 # ab-seq-selfcheck
 
+**Try it in the browser: [AbCheck](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)** — nothing to install; the analysis runs in
+the page and sequences are not sent anywhere. The same page is
+[`web/abcheck.html`](web/abcheck.html) in this repository.
+
 A screening tool that annotates **CDR positions** and flags **developability
 liabilities** in antibody variable domain (VH/VL) sequences. Built for the
 candidate-triage step: a 30-second read on whether a sequence is worth carrying
@@ -9,10 +13,6 @@ No dependencies — Python 3.9+ standard library only. It makes no network calls
 so proprietary sequences never leave the machine.
 
 **English** · [한국어](README.ko.md)
-
-**Try it in the browser: [AbCheck](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)** — nothing to install; the analysis runs in
-the page and sequences are not sent anywhere. The same page is
-[`web/abcheck.html`](web/abcheck.html) in this repository.
 
 ![AbCheck in the browser: eight antibodies pasted as FASTA, listed as VH+VL pairs with the triage result of each chain](docs/img/app-list.png)
 
