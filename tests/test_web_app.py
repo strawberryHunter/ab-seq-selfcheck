@@ -1463,3 +1463,25 @@ def test_sheet_is_one_line_a_chain_and_counts_its_a4_pages():
     assert out["head"] == ["서열", "체인", "CDR1", "CDR2", "CDR3", "규칙 해당", "주석", "pI", "GRAVY"]
     assert out["smallInSeq"] is False and out["cells"] == 9
     assert out["printPadding"] is True
+
+
+@needs_node
+def test_file_buttons_say_copy_where_no_file_can_be_saved():
+    """Round 41 (the public link opened by a visitor who is not signed in): the viewer gives such a
+    visitor no downloads, so CSV / JSON / HTML 저장 put the content on the clipboard under a label
+    that said save. Where no file can be written the buttons now say 복사."""
+    out = _node("""
+      const kinds = ["csv", "json", "html"];
+      let bad = null; try { ABUI.fileButton("pdf", true); } catch (e) { bad = e.message; }
+      console.log(JSON.stringify({save: kinds.map(k => ABUI.fileButton(k, true)), copy: kinds.map(k => ABUI.fileButton(k, false)), bad}));""")
+    assert [b["label"] for b in out["save"]] == ["CSV", "JSON", "HTML 저장"]       # unchanged where a file can be saved
+    assert {b["icon"] for b in out["save"]} == {"download"} and all(b["done"] is None for b in out["save"])
+    assert [b["label"] for b in out["copy"]] == ["CSV 복사", "JSON 복사", "HTML 복사"]
+    assert {b["icon"] for b in out["copy"]} == {"copy"}
+    assert [b["done"] for b in out["copy"]] == ["CSV 내용 복사", "JSON 내용 복사", "HTML 내용 복사"]
+    assert out["bad"] == "fileButton: unknown kind pdf"
+    # every file button is drawn through it, so a later redraw keeps the label the viewer allows
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    for btn, kind in [("x-csv", "csv"), ("x-json", "json"), ("op-save", "html")]:
+        assert re.search(r'id="%s"[^>]*>\$\{fileBtn\("%s"\)\}</button>' % (btn, kind), html), btn
+    assert re.search(r'const FILE_BTNS = \{ "x-csv": "csv", "x-json": "json", "op-save": "html" \}', html)

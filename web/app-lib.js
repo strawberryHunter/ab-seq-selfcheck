@@ -1221,6 +1221,17 @@
     return markedChain(r.id) === r.chain ? "" : " (" + chainName(r) + ")";
   }
 
+  /** What a file button says and does. canSave false = the page cannot write a file (the artifact
+      viewer gives a visitor who is not signed in no downloads): the button copies the content
+      instead and says so, rather than saying save and copying. */
+  var FILE_KINDS = { csv: ["CSV", "CSV"], json: ["JSON", "JSON"], html: ["HTML 저장", "HTML"] };
+  function fileButton(kind, canSave) {
+    var k = FILE_KINDS[kind];
+    if (!k) throw new Error("fileButton: unknown kind " + kind);
+    return canSave ? { label: k[0], icon: "download", done: null }
+      : { label: k[1] + " 복사", icon: "copy", done: k[1] + " 내용 복사" };
+  }
+
   function tableRecords(rows, ruleName) {
     return rows.map(function (r) {
       var cdr = function (n) { return r.cdrs[n] ? r.cdrs[n].seq : ""; };
@@ -1474,6 +1485,7 @@
     combineEntries: combineEntries, pastedKind: pastedKind, stripNumbering: stripNumbering, pairKey: pairKey, pairName: pairName, pairMap: pairMap, antibodyUnits: antibodyUnits, preferredUnit: preferredUnit,
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
-    markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName
+    markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
+    fileButton: fileButton
   };
 });

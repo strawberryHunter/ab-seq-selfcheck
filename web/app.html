@@ -549,6 +549,17 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
   const downloadsReady = inViewer
     ? window.claude.use("downloads").catch((e) => { console.warn("abcheck: downloads capability did not load", e); return null; })
     : Promise.resolve(null);
+  /* The viewer gives a visitor who is not signed in no downloads: the file buttons then say 복사
+     and copy, instead of saying save and copying. Known once the capability answers; the buttons
+     already on screen are relabelled in place (a redraw would drop text typed on 새 분석). */
+  let canSave = true;
+  const FILE_BTNS = { "x-csv": "csv", "x-json": "json", "op-save": "html" };
+  const fileBtn = (kind) => { const b = ABUI.fileButton(kind, canSave); return icon(b.icon) + b.label; };
+  if (inViewer) downloadsReady.then((dl) => {
+    if (dl) return;
+    canSave = false;
+    Object.keys(FILE_BTNS).forEach((id) => { const el = $(id); if (el) el.innerHTML = fileBtn(FILE_BTNS[id]); });
+  });
   function save(filename, data, mime) {
     downloadsReady.then((dl) => {
       if (dl) {
@@ -559,7 +570,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
           else { console.error("abcheck: saving " + filename + " failed", e); copy(data, "파일 저장 불가 · 내용을 복사함"); }
         });
       }
-      if (inViewer) return copy(data, "파일 저장 불가 · 내용을 복사함");
+      if (inViewer) return copy(data, ABUI.fileButton(filename.split(".").pop(), false).done);
       const url = URL.createObjectURL(new Blob([data], { type: mime }));
       const a = document.createElement("a");
       a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
@@ -936,7 +947,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
           <button class="btn xmore" type="button" id="x-more" aria-expanded="false" aria-controls="x-list">${icon("share")}내보내기</button>
           <div class="xlist pop" id="x-list"><button class="btn" type="button" id="x-mail">${icon("copy")}메일용 복사</button>
           <button class="btn" type="button" id="x-fasta" title="ANARCI · IMGT 에 붙여넣기용">${icon("copy")}FASTA 복사</button>
-          <button class="btn" type="button" id="x-csv">${icon("download")}CSV</button><button class="btn" type="button" id="x-json" title="다시 열면 고른 후보 · 메모 · 기준 · pH 그대로">${icon("download")}JSON</button></div></div></div>
+          <button class="btn" type="button" id="x-csv">${fileBtn("csv")}</button><button class="btn" type="button" id="x-json" title="다시 열면 고른 후보 · 메모 · 기준 · pH 그대로">${fileBtn("json")}</button></div></div></div>
       <div class="stats">
         <a class="stat" href="#all"${cur("all")}>후보<b>${t.all}</b></a>
         <a class="stat" href="#review"${cur("review")}>검토 필요<b>${t.review}</b></a>
@@ -1437,7 +1448,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
         <button class="btn" type="button" id="op-pair"${missing ? "" : " disabled"}>${missing ? `짝 체인 ${missing}건 넣기` : "짝 체인 넣기"}</button>
         <button class="btn" type="button" id="op-clear"${rows.length ? "" : " disabled"}>비우기</button>
         <button class="btn" type="button" id="op-tsv"${rows.length ? "" : " disabled"}>${icon("copy")}Excel용 복사</button>
-        <button class="btn primary" type="button" id="op-save"${rows.length ? "" : " disabled"}>${icon("download")}HTML 저장</button>
+        <button class="btn primary" type="button" id="op-save"${rows.length ? "" : " disabled"}>${fileBtn("html")}</button>
       </div></div>`;
     if (!rows.length) return h + `<div class="blank"><span>고른 후보 없음 · 카드의 북마크로 고르기</span></div>`;
     return h + `<div class="paper"><div class="op">${ABUI.onePageFragment(rows, meta())}</div></div>`;
@@ -1530,6 +1541,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
         <dt>FASTA 복사</dt><dd>지금 보이는 목록의 서열. 판정 불가 목록을 ANARCI · IMGT 에 붙여넣을 때</dd>
         <dt>CSV · JSON</dt><dd>CSV 는 지금 규칙 세트 기준. JSON 은 엔진 원본 출력이고, 기본이 아닌 규칙 세트를 쓰는 중이면 rule_set · rule_result 항목이, 고르거나 메모하거나 기준으로 둔 서열, 입력 오류인 서열 (다시 열 수 있게 넣은 글 그대로) 에는 review 항목이 더 붙음</dd>
         <dt>한 장</dt><dd>북마크로 고른 후보만 A4 가로 HTML 로 저장. 브라우저에서 열어 인쇄. 체인당 한 줄로 메모 없이 약 20체인 (항체 10개) 이 한 쪽. 넘치면 제목 옆에 'A4 2쪽' 처럼 쪽수 표시</dd>
+        <dt>저장 대신 복사</dt><dd>claude.ai 에 로그인하지 않고 열면 파일 저장이 막혀 있어 CSV · JSON · HTML 버튼이 '복사' 로 바뀜. 메모장 등에 붙여넣어 .csv · .json · .html 로 저장. JSON 은 새 분석에 그대로 붙여넣어도 열림</dd>
         <dt>이어서 하기</dt><dd>JSON 으로 저장한 파일을 다른 PC 나 다른 사람이 열면 (파일 열기 · 끌어다 놓기 · 붙여넣기) 고른 후보 · 메모 · 비교 기준 · pH 가 그대로 돌아옴. 기본이 아닌 규칙 세트로 저장한 파일은 알림이나 후보 전체 위쪽의 '파일의 규칙 적용' 을 눌러야 그 규칙으로 바뀜. 파일 여러 개를 함께 열면 고른 후보와 메모만 합치고 pH 와 규칙은 지금 값을 씀</dd></dl></section>
       <section class="card guide"><h2>단축키</h2><dl>
         <dt><kbd>/</kbd></dt><dd>검색</dd><dt><kbd>Enter</kbd> <kbd>↓</kbd></dt><dd>검색 칸에서 첫 결과로</dd><dt><kbd>Esc</kbd></dt><dd>상세 · 메뉴 닫기</dd>
