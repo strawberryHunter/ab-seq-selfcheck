@@ -50,3 +50,4 @@ Steps are counted as clicks or drops from an open page; typing a name counts as 
 - The one-page sheet header names the rule set and the time, not the input (붙여넣은 FASTA / file name).
 - A note belongs to one chain; on an antibody card it is unclear which chain carries it.
 - The toast of 복제 ("내 규칙 1 만듦") stays while the set is renamed and shows the old name.
+- CDR 비교 has no export of its own: the 기준 대비 text reaches Excel from the list (one more action), the dotted CDR table not at all (round 40, a parent and five variants with known substitutions: every difference on the screen and in the export was right).
