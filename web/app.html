@@ -406,7 +406,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
 </div>
 
 <div class="scrim" id="scrim"></div>
-<aside id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
+<aside id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title sheet-chain" aria-hidden="true">
   <div class="sh">
     <div class="chead"><span class="chain" id="sheet-chain"></span><h2 id="sheet-title"></h2>
       <button class="pick" type="button" id="sheet-pick" aria-pressed="false" aria-label="고르기"></button>
@@ -790,11 +790,13 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
   /* ---------- shared pieces ---------- */
   const tag = (r) => r.inputOk ? `<span class="tag ${r.cats[0]}">${esc(r.status)}</span>` : `<span class="tag errors">입력 오류</span>`;
   const chainText = (r) => r.chain === "H" ? "VH" : r.chain === "L" ? "VL" : "–";
+  // a control's spoken name: two chains share a name since v38 ("Ab-02 상세" twice), so the chain goes with it
+  const who = (r) => r.id + ABUI.chainAfterName(r);
   const marked = (c, hits, display) => ABUI.markedCdr(c, hits, display).replace(/<u /g, '<u class="m" ');
   const seqObj = (r) => state.payload.sequences[r.index];
   const first = (s) => { const i = s.indexOf(". "); return i > 0 ? s.slice(0, i + 1) : s; };
   const confText = (r) => !r.inputOk ? "입력 오류" : !r.cdrs.length ? "CDR 주석 실패" : r.confident ? "신뢰 가능" : "신뢰 불가";
-  const pickBtn = (r) => `<button class="pick" type="button" data-pick="${r.index}" aria-pressed="${state.picked.has(r.index)}" aria-label="${esc(r.id)} 고르기" title="한 장에 넣기">${icon("bookmark")}</button>`;
+  const pickBtn = (r) => `<button class="pick" type="button" data-pick="${r.index}" aria-pressed="${state.picked.has(r.index)}" aria-label="${esc(who(r))} 고르기" title="한 장에 넣기">${icon("bookmark")}</button>`;
 
   function ruler(seq, cdrs, hits) {
     const at = new Array(seq.length + 2).fill(null), liab = new Array(seq.length + 2).fill(null);
@@ -905,10 +907,10 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       }
     }
     return `<article class="card cand" data-i="${r.index}">
-      <div class="chead"><span class="chain">${chainText(r)}</span><button class="cname" type="button" data-open="${r.index}">${esc(r.id)}</button>${r.inputOk ? pickBtn(r) : ""}</div>
+      <div class="chead"><span class="chain">${chainText(r)}</span><button class="cname" type="button" data-open="${r.index}" aria-label="${esc(who(r))} 상세">${esc(r.id)}</button>${r.inputOk ? pickBtn(r) : ""}</div>
       ${title}${sub}
       <div class="cstate" title="${esc(stateLine)}">${esc(stateLine)}</div>${noteLine(r)}
-      <div class="cfoot">${tag(r)}<span class="row s13">${partner ? `<button class="chip" type="button" data-open="${partner.index}" title="${esc(partner.id)}">짝 ${chainText(partner)}</button>` : ""}<span>${r.inputOk ? (r.confident ? "신뢰 가능" : "신뢰 불가") : ""}</span></span></div>
+      <div class="cfoot">${tag(r)}<span class="row s13">${partner ? `<button class="chip" type="button" data-open="${partner.index}" title="${esc(partner.id)}" aria-label="짝 ${chainText(partner)} · ${esc(partner.id)} 상세">짝 ${chainText(partner)}</button>` : ""}<span>${r.inputOk ? (r.confident ? "신뢰 가능" : "신뢰 불가") : ""}</span></span></div>
     </article>`;
   }
 
@@ -919,7 +921,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       const why = !r.confident && reasons.length ? first(reasons[0]) : "";
       const body = r.cdr3 ? `<span class="k">${r.cdr3.name.slice(-2)}</span>${marked(r.cdr3, r.hits)}` : esc(why || "CDR 주석 실패");
       const under = r.cdr3 && why ? why : stateLineOf(r);
-      return `<button class="abrow" type="button" data-open="${r.index}" aria-label="${esc(r.id)} 상세">
+      return `<button class="abrow" type="button" data-open="${r.index}" aria-label="${esc(who(r))} 상세">
         <span class="abtop"><span class="chain">${chainText(r)}</span><span class="abseq${r.cdr3 ? " seq" : ""}">${body}</span>${tag(r)}</span>
         <span class="cstate" title="${esc(under)}">${esc(under)}</span>${noteLine(r)}</button>`;
     };

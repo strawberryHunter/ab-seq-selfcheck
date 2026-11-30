@@ -1515,3 +1515,18 @@ def test_sheet_mail_and_file_names_say_which_input():
     assert 'const meta = () => ({ source: state.isExample ? "예시 데이터" : state.source,' in html
     assert re.findall(r'save\((fileName\("[a-z]*", "[a-z]+"\)),', html) == ['fileName("", "csv")', 'fileName("", "json")', 'fileName("onepage", "html")']
     assert "abcheck-${stamp()}" not in html and "abcheck-onepage-${stamp()}" not in html
+
+
+def test_controls_of_two_same_name_chains_have_different_spoken_names():
+    """Round 43: since v38 two chains of one antibody may share a name, and a screen reader then
+    heard "Ab-02 상세" twice in the antibody view, and "Ab-02", "Ab-02 고르기" twice and "짝 VL"
+    five times in the sequence view; the open drawer was named "Ab-02" for either chain."""
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert "const who = (r) => r.id + ABUI.chainAfterName(r);" in html
+    assert 'class="abrow" type="button" data-open="${r.index}" aria-label="${esc(who(r))} 상세"' in html
+    assert 'class="cname" type="button" data-open="${r.index}" aria-label="${esc(who(r))} 상세"' in html
+    assert 'aria-label="${esc(who(r))} 고르기"' in html
+    assert 'aria-label="짝 ${chainText(partner)} · ${esc(partner.id)} 상세"' in html
+    assert 'role="dialog" aria-modal="true" aria-labelledby="sheet-title sheet-chain"' in html
+    # no control is named by the bare name any more
+    assert 'aria-label="${esc(r.id)} 상세"' not in html and 'aria-label="${esc(r.id)} 고르기"' not in html
