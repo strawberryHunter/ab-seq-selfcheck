@@ -588,6 +588,35 @@ def test_partner_chains_are_found_by_name():
 
 
 @needs_node
+def test_partner_chains_under_one_shared_name():
+    """A FASTA header ">Ab-01 VH" reaches the page as "Ab-01" (the engine keeps the first word),
+    so an antibody's two chains share one name. Round 36 found such a panel shown as ten loose
+    chains: two clicks per antibody to pick it and "Ab-02 #3" / "Ab-02 #4" on the sheet."""
+    out = _node("""
+      const s = Object.fromEntries(entries);
+      const fasta = ">Ab-01 VH\\n" + s["SYN-VH-001"] + "\\n>Ab-01 VL\\n" + s["SYN-VL-001"] +
+        "\\n>Ab-02 heavy chain\\n" + s["SYN-VH-003"] + "\\n>Ab-02 light chain\\n" + s["SYN-VL-004"] +
+        "\\n>twin\\n" + s["SYN-VH-007"] + "\\n>twin\\n" + s["SYN-VH-002"] +              // two heavy chains: not a pair
+        "\\n>tri\\n" + s["SYN-VH-010"] + "\\n>tri\\n" + s["SYN-VL-002"] + "\\n>tri\\n" + s["SYN-VL-005"] +   // three: ambiguous
+        "\\n>Ab-03\\n" + s["SYN-VH-001"] + "\\n>Ab-03\\nACDEFGHIK\\n";                     // partner rejected by the engine
+      const [read] = ABCHECK.readInput(fasta, "");
+      const rows = ABUI.buildRows(ABCHECK.analyze(read, 7.4));
+      const pairs = ABUI.pairMap(rows);
+      const units = ABUI.antibodyUnits(rows, rows, pairs).map(u => u.name || u.row.id);
+      const name = ABUI.nameWriter(rows);
+      const meta = {ruleName: "기본", when: "t", pairs};
+      const sheet = ABUI.onePageFragment(rows.slice(0, 4), Object.assign({all: rows}, meta)).match(/<td class="op-id"><b>[^<]*/g);
+      console.log(JSON.stringify({ids: read.map(e => e[0]), pairs, units, names: rows.map(name),
+        sheet: sheet.map(x => x.split("<b>")[1])}));""")
+    assert out["ids"][:4] == ["Ab-01", "Ab-01", "Ab-02", "Ab-02"]
+    assert out["pairs"] == {"0": 1, "1": 0, "2": 3, "3": 2}
+    assert out["units"] == ["Ab-01", "Ab-02", "twin", "twin", "tri", "tri", "tri", "Ab-03", "Ab-03"]
+    # the shared name of a pair needs no place number; two chains of the same kind still get one
+    assert out["names"] == ["Ab-01", "Ab-01", "Ab-02", "Ab-02", "twin #5", "twin #6", "tri", "tri #8", "tri #9", "Ab-03", "Ab-03"]
+    assert out["sheet"] == ["Ab-01", "Ab-01", "Ab-02", "Ab-02"]
+
+
+@needs_node
 def test_partner_chains_under_the_naming_schemes_people_use():
     out = _node("""
       const s = Object.fromEntries(entries);
@@ -608,7 +637,7 @@ def test_partner_chains_under_the_naming_schemes_people_use():
         ["mAb01(VH)", "mAb01(VL)"], ["mAb01 (VH)", "mAb01 (VL)"], ["mAb01 중쇄", "mAb01 경쇄"], ["mAb01_IGH", "mAb01_IGK"],
         ["mAb01_IGH", "mAb01_IGL"], ["clone 7 VH", "clone 7 VL"], ["IGH_mAb01_VH", "IGK_mAb01_VL"]];
       const unpaired = [["mAb01_VH1", "mAb01_VL1"], ["mAb01_HV", "mAb01_LV"], ["mAb01_IGHV3", "mAb01_IGKV1"],
-        ["mAb01-CTRH", "mAb01-CTRL"], ["mAb01aH", "mAb01aL"], ["mAb01", "mAb01"]];
+        ["mAb01-CTRH", "mAb01-CTRL"], ["mAb01aH", "mAb01aL"]];
       // three chains under one name are ambiguous and stay apart; a mark alone is not a name
       const three = ABUI.pairMap(ABUI.buildRows(ABCHECK.analyze([["x_VH", VH], ["x_VL", VL], ["x_VK", VL2]], 7.4)));
       console.log(JSON.stringify({
@@ -617,7 +646,7 @@ def test_partner_chains_under_the_naming_schemes_people_use():
         keys: ["mAb01|VH", "1A2H", "mAb01 중쇄", "CTRL", "mAb01_VH1"].map(ABUI.pairKey)}));""")
     assert all(name is not None and not name.startswith("WRONG") for name in out["paired"]), out["paired"]
     assert out["paired"][0] == "mAb01 + mAb02" and out["paired"][9] == "1A2 + 3B4" and out["paired"][25] == "clone 7 + clone 8"
-    assert out["unpaired"] == [None] * 6
+    assert out["unpaired"] == [None] * 5      # two chains of exactly one name: test_partner_chains_under_one_shared_name
     assert out["three"] == {}
     assert out["names"] == ["mAb01 clone 7", "SYN-003", "mAb01", None, None, None, "mAb01"]
     assert out["keys"] == ["mab01", "1a2", "mab01", None, None]

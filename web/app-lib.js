@@ -1120,8 +1120,11 @@
     var groups = {};
     rows.forEach(function (r) {
       if (!r.inputOk || !r.chain) return;
+      // A name without a chain mark still joins a row of exactly the same name: a FASTA
+      // header ">Ab-01 VH" reaches the page as "Ab-01" (the engine keeps the first word),
+      // so both chains of that antibody arrive under one name.
       var k = pairKey(r.id);
-      if (k === null) return;
+      if (k === null) k = "\u0000" + r.id;
       (groups[k] = groups[k] || []).push(r);
     });
     var out = {};
@@ -1290,9 +1293,11 @@
    * ("Ab-2 HC #7", the 순번 of the table). Returns a function row -> text.
    */
   function nameWriter(rows) {
-    var seen = {};
-    rows.forEach(function (r) { seen[r.id] = (seen[r.id] || 0) + 1; });
-    return function (r) { return seen[r.id] > 1 ? r.id + " #" + (r.index + 1) : r.id; };
+    // a name is ambiguous only among rows of the same chain: the mail text and the sheet write
+    // the chain next to every name, so the VH and VL of "Ab-01" need no place number
+    var key = function (r) { return r.id + "\u0000" + (r.chain || ""); }, seen = {};
+    rows.forEach(function (r) { seen[key(r)] = (seen[key(r)] || 0) + 1; });
+    return function (r) { return seen[key(r)] > 1 ? r.id + " #" + (r.index + 1) : r.id; };
   }
 
   /** Plain text for an e-mail: counts, then each listed candidate with its rule hits.
