@@ -3656,6 +3656,29 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
 
   function chainName(r) { return r.chain === "H" ? "VH" : r.chain === "L" ? "VL" : ""; }
 
+  /** The chain a name says it is ("Ab-21 VH", "mAb01_LC", "1A2H" -> "H" / "L"), or null when the
+      name has no chain mark or its marks disagree. */
+  function markedChain(id) {
+    var f = chainMarks(id);
+    if (!f) return null;
+    var said = null, mixed = false;
+    f.drop.forEach(function (i) {
+      var t = f.parts[i];
+      if (!CHAIN_TOKEN.test(t)) return;                  // "chain" after a mark
+      var c = /^(vh|hc|h|heavy|igh|중쇄)$/i.test(t) ? "H" : "L";
+      if (said && said !== c) mixed = true;
+      said = c;
+    });
+    return mixed ? null : said;
+  }
+
+  /** " (VH)" after a name in the mail text -- left out when the name already says that chain
+      ("Ab-21 VH (VH)" read twice); kept when the name says the other chain or none. */
+  function chainAfterName(r) {
+    if (!r.chain) return "";
+    return markedChain(r.id) === r.chain ? "" : " (" + chainName(r) + ")";
+  }
+
   function tableRecords(rows, ruleName) {
     return rows.map(function (r) {
       var cdr = function (n) { return r.cdrs[n] ? r.cdrs[n].seq : ""; };
@@ -3770,7 +3793,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       if (!list.length) return;
       if (meta.pairs) list = withPartnersAdjacent(list, meta.pairs);   // an antibody's two chains on adjacent lines
       out.push("", title);
-      list.forEach(function (r) { out.push("- " + name(r) + (r.chain ? " (" + chainName(r) + ")" : "") + ": " + line(r)); });
+      list.forEach(function (r) { out.push("- " + name(r) + chainAfterName(r) + ": " + line(r)); });
     };
     section("검토 필요", rows.filter(function (r) { return r.cats[0] === "review"; }), function (r) { return r.reasons.join("; "); });
     section("판정 불가", rows.filter(function (r) { return r.cats[0] === "unknown"; }), function (r) {
@@ -3784,7 +3807,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       if (meta.pairs) list = withPartnersAdjacent(list, meta.pairs);
       out.push("", title + " " + list.length);
       list.forEach(function (r) {
-        out.push("- " + name(r) + (r.chain ? " (" + chainName(r) + ")" : "") + (notes[r.index] ? ": " + notes[r.index] : ""));
+        out.push("- " + name(r) + chainAfterName(r) + (notes[r.index] ? ": " + notes[r.index] : ""));
         if (refs[r.index]) out.push("  기준 " + refs[r.index].id + " 대비: " + refs[r.index].text);
       });
     };
@@ -3880,7 +3903,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     combineEntries: combineEntries, pastedKind: pastedKind, stripNumbering: stripNumbering, pairKey: pairKey, pairName: pairName, pairMap: pairMap, antibodyUnits: antibodyUnits, preferredUnit: preferredUnit,
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
-    markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc
+    markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, markedChain: markedChain, chainAfterName: chainAfterName
   };
 });
 

@@ -921,8 +921,8 @@ def test_picks_and_notes_travel_with_the_exports():
     assert out["plainHasMarks"] is False and out["emptyMarks"] is True       # nothing marked: the text is what it was
     assert out["startsSame"] is True                                         # the other sections are untouched
     assert out["tail"] == (
-        '\n\n고른 후보 2\n- SYN-VH-001 (VH): 대표 <b>후보</b>, "1순위"\n- SYN-VL-001 (VL)'
-        "\n\n메모 2\n- SYN-VH-003 (VH): N56Q 변이체 제작\n- bad: 서열 다시 받기"
+        '\n\n고른 후보 2\n- SYN-VH-001: 대표 <b>후보</b>, "1순위"\n- SYN-VL-001'      # the names already say VH / VL
+        "\n\n메모 2\n- SYN-VH-003: N56Q 변이체 제작\n- bad: 서열 다시 받기"
         "\n\nKabat 근사 · ANARCI/IMGT 아님 · 종합 판정 없음")
     assert out["csvSame"] is True                                            # no note on a listed row: the file is what it was
     assert out["csvHead"] == ["입력 오류", "메모"]
@@ -1129,7 +1129,7 @@ def test_outputs_agree_with_the_screen_on_input_errors_and_repeated_names():
     assert out["engineStatus"] == "판정 불가" and out["tally"] == [3, 0, 1]      # the screen counts it as an input error, not as 판정 불가
     assert out["tableStatus"][3] == "입력 오류" and "판정 불가" not in out["tableStatus"]
     assert out["names"] == ["Ab-2 HC #1", "Ab-2 HC #2", "solo", "primer"]
-    assert out["mailNames"] == ["primer", "Ab-2 HC #2 (VH)", "solo (VL)", "Ab-2 HC #1 (VH)"]      # 입력 오류, 고른 후보 2, 메모 1
+    assert out["mailNames"] == ["primer", "Ab-2 HC #2", "solo (VL)", "Ab-2 HC #1"]      # 입력 오류, 고른 후보 2, 메모 1 (HC already says VH)
     # on the sheet a name is marked when the whole list has it twice, even if only one of the two is on the sheet
     assert out["sheetAlone"] == ['<td class="op-id"><b>Ab-2 HC</b>', '<td class="op-id"><b>solo</b>']
     assert out["sheetInList"] == ['<td class="op-id"><b>Ab-2 HC #2</b>', '<td class="op-id"><b>solo</b>']
@@ -1282,8 +1282,8 @@ def test_mail_text_lists_rule_hits_without_verdicts():
     lines = out.split("\n")
     assert lines[0] == "AbCheck · 후보 25건 · 규칙 기본 · 2026-11-25 18:40"
     assert lines[1] == "검토 필요 6 · 판정 불가 5 · 기준 해당 없음 13 · 입력 오류 1"
-    assert "- SYN-VH-003 (VH): CDR-H2 56번에 deamidation (NG) — 위험도 높음" in lines
-    assert "- SYN-VH-902 (VH): CDR 주석 실패" in lines and "- SYN-VH-013 (VH): 주석 신뢰 불가" in lines
+    assert "- SYN-VH-003: CDR-H2 56번에 deamidation (NG) — 위험도 높음" in lines
+    assert "- SYN-VH-902: CDR 주석 실패" in lines and "- SYN-VH-013: 주석 신뢰 불가" in lines
     assert any(line.startswith("- bad: 서열이 너무 짧다 (5 잔기).") for line in lines)
     for word in ["통과", "불합격", "안전", "pass", "fail", "점수"]:
         assert word not in out, word
@@ -1296,7 +1296,7 @@ def test_mail_text_keeps_an_antibodys_chains_together():
       // as a sheet gives them: heavy chains first, light chains after
       const named = [["mAb01_VH", s["SYN-VH-003"]], ["mAb02_VH", s["SYN-VH-007"]], ["mAb01_VL", s["SYN-VL-004"]], ["mAb02_VL", s["SYN-VL-001"]]];
       const rows = ABUI.buildRows(ABCHECK.analyze(named, 7.4));
-      const ids = (text) => text.split("\\n").filter(l => l.startsWith("- ")).map(l => l.slice(2).split(" ")[0]);
+      const ids = (text) => text.split("\\n").filter(l => l.startsWith("- ")).map(l => l.slice(2).split(/[ :]/)[0]);
       console.log(JSON.stringify({
         plain: ids(ABUI.toMailText(rows, {ruleName: "기본", when: "t"})),
         paired: ids(ABUI.toMailText(rows, {ruleName: "기본", when: "t", pairs: ABUI.pairMap(rows)}))}));""")
@@ -1418,3 +1418,19 @@ def test_each_clickable_data_attribute_has_one_handler():
     twice = sorted({a for a in bound if bound.count(a) > 1})
     assert bound and not twice, f"attributes with more than one click handler: {twice}"
     assert 'class="toggle" type="button" data-rule-motif=' in html
+
+
+@needs_node
+def test_mail_text_writes_the_chain_only_when_the_name_does_not_say_it():
+    """Round 38 mixed a vendor FASTA, a colleague's CSV and last week's JSON: the mail read
+    "Ab-21 VH (VH)" and "Ab-32_VH (VH)". The chain stays when the name says none, or the other one."""
+    out = _node("""
+      const s = Object.fromEntries(entries);
+      const named = [["Ab-12", s["SYN-VH-003"]], ["Ab-21 VH", s["SYN-VH-007"]], ["Ab-32_VH", s["SYN-VH-005"]],
+                     ["x_VL", s["SYN-VH-004"]], ["mAb01 heavy chain", s["SYN-VH-001"]], ["Ab-21 LC", s["SYN-VL-004"]], ["1A2L", s["SYN-VL-003"]]];
+      const rows = ABUI.buildRows(ABCHECK.analyze(named, 7.4));
+      const lines = ABUI.toMailText(rows, {ruleName: "기본", when: "t", picked: new Set(rows.map(r => r.index))}).split("\\n");
+      const picked = lines.slice(lines.indexOf("고른 후보 7") + 1, lines.indexOf("고른 후보 7") + 8);
+      console.log(JSON.stringify({picked, marks: ["Ab-21 VH", "mAb01_LC", "1A2H", "x_VH_VL", "plain", "VH"].map(ABUI.markedChain)}));""")
+    assert out["picked"] == ["- Ab-12 (VH)", "- Ab-21 VH", "- Ab-32_VH", "- x_VL (VH)", "- mAb01 heavy chain", "- Ab-21 LC", "- 1A2L"]
+    assert out["marks"] == ["H", "L", "H", None, None, "H"]         # marks that disagree say nothing; a bare "VH" says VH
