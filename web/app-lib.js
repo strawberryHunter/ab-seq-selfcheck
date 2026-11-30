@@ -678,6 +678,19 @@
     return { entries: entries, source: source };
   }
 
+  /** The input's file name, short, for the names of saved files: "FASTA (vendor_A.fasta)" ->
+      "vendor_A", "vendor_A.fasta 외 2개" -> "vendor_A-외2"; "" for a paste (round 42: sheets of
+      two panels were saved under one name and printed with one title). */
+  function sourceTag(source) {
+    var s = String(source || "").replace(/ \+ 변이체$/, "");
+    var many = / 외 (\d+)개$/.exec(s), one = /^[^(]*\((.+)\)$/.exec(s);
+    var file = many ? s.slice(0, many.index) : one ? one[1] : "";
+    var stem = file.replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "").replace(/\s*\(\d+\)$/, "")   // a browser's " (1)"
+      .replace(/^abcheck(-onepage)?(-|$)/, "").replace(/(^|-)\d{8}-\d{4}$/, "")                  // a file saved here
+      .replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "").slice(0, 40);
+    return stem ? stem + (many ? "-외" + many[1] : "") : "";
+  }
+
   // Marks for the heavy or the light chain in a name. A mark is a whole token, so the "L" in
   // "CTRL" is not one. Numbered marks ("VH1") and gene names ("IGHV3") are left alone: they say
   // more than which chain it is, and two names differing in them need not be one antibody.
@@ -1339,7 +1352,7 @@
   function toMailText(rows, meta) {
     var t = tally(rows), name = nameWriter(rows);
     var out = [
-      "AbCheck · 후보 " + t.all + "건 · 규칙 " + meta.ruleName + " · " + meta.when,
+      "AbCheck · 후보 " + t.all + "건 · " + (meta.source ? meta.source + " · " : "") + "규칙 " + meta.ruleName + " · " + meta.when,
       "검토 필요 " + t.review + " · 판정 불가 " + t.unknown + " · 기준 해당 없음 " + t.clear + " · 입력 오류 " + t.errors
     ];
     var section = function (title, list, line) {
@@ -1399,8 +1412,8 @@
   var SHEET_COLS = 9;      // 서열 · 체인 · CDR1 · CDR2 · CDR3 · 규칙 해당 · 주석 · pI · GRAVY
 
   function onePageFragment(rows, meta) {
-    var head = '<header class="op-head"><b>AbCheck · 후보 ' + rows.length + "건</b><span>규칙 " + esc(meta.ruleName) +
-      " · " + esc(meta.when) + "</span></header>";
+    var head = '<header class="op-head"><b>AbCheck · 후보 ' + rows.length + "건</b><span>" + (meta.source ? esc(meta.source) + " · " : "") +
+      "규칙 " + esc(meta.ruleName) + " · " + esc(meta.when) + "</span></header>";
     var name = nameWriter(meta.all || rows);
     var body = rows.map(function (r) {
       // one line per chain (round 39: ten antibodies took two A4 pages at two lines a chain). The column
@@ -1431,8 +1444,8 @@
     // a fixed line height: the screen inherits the app's 1.6, the saved file the browser's default,
     // and the page count on screen is measured with this CSS (round 39 counted 2 pages for 1)
     ".op{font-family:Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;color:#1A1F1C;font-size:13px;line-height:18px}" +
-    ".op-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #1A1F1C;padding-bottom:6px;margin-bottom:8px}" +
-    ".op-head b{font-size:17px}.op-head span{color:#5A6469}" +
+    ".op-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:2px solid #1A1F1C;padding-bottom:6px;margin-bottom:8px}" +
+    ".op-head b{font-size:17px}.op-head b{white-space:nowrap}.op-head span{color:#5A6469;text-align:right}" +
     ".op-table{width:100%;border-collapse:collapse}" +
     ".op-table th{text-align:left;font-size:13px;color:#5A6469;border-bottom:1px solid #1A1F1C;padding:6px}" +
     ".op-table td{border-bottom:1px solid #E3E8E6;padding:4px 6px;vertical-align:top}" +
@@ -1471,7 +1484,7 @@
     // on screen the file keeps a 12 mm white border; in print the @page margin is the border
     // (both used to apply, which left room for eleven chains on a page)
     return "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><title>AbCheck 후보 " + rows.length +
-      "건</title><style>body{margin:0;padding:12mm;background:#fff}@media print{body{padding:0}}" + ONE_PAGE_CSS + "</style></head><body><div class=\"op\">" +
+      "건" + (meta.source ? " · " + esc(meta.source) + " · " + esc(meta.when) : "") + "</title><style>body{margin:0;padding:12mm;background:#fff}@media print{body{padding:0}}" + ONE_PAGE_CSS + "</style></head><body><div class=\"op\">" +
       onePageFragment(rows, meta) + "</div></body></html>";
   }
 
@@ -1486,6 +1499,6 @@
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
-    fileButton: fileButton
+    fileButton: fileButton, sourceTag: sourceTag
   };
 });

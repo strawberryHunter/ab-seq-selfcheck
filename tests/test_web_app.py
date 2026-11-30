@@ -1485,3 +1485,33 @@ def test_file_buttons_say_copy_where_no_file_can_be_saved():
     for btn, kind in [("x-csv", "csv"), ("x-json", "json"), ("op-save", "html")]:
         assert re.search(r'id="%s"[^>]*>\$\{fileBtn\("%s"\)\}</button>' % (btn, kind), html), btn
     assert re.search(r'const FILE_BTNS = \{ "x-csv": "csv", "x-json": "json", "op-save": "html" \}', html)
+
+
+@needs_node
+def test_sheet_mail_and_file_names_say_which_input():
+    """Round 42: the sheets of two panels (vendor_A.fasta on Tuesday, colleague.csv on Thursday)
+    had the same header, the same title (Chrome's PDF name) and, saved in one minute, the same
+    file name; the mail's first line did not say the input either."""
+    out = _node("""
+      const rows = ABUI.buildRows(ABCHECK.analyze(entries.slice(0, 3), 7.4));
+      const m = {source: "FASTA (vendor_A.fasta)", ruleName: "기본", when: "2026-11-30 17:34"};
+      const tags = ["FASTA (vendor_A.fasta)", "표 파일 (colleague.csv)", "vendor_A.fasta 외 2개", "코퍼스 JSON (data/synthetic/sequences.json)",
+                    "JSON 결과 (abcheck-x.json) + 변이체", "붙여넣은 FASTA", "", "서열 파일 (a b:c?.txt)", "FASTA ((draft) p.fasta)", "FASTA (.fasta)",
+                    "JSON 결과 (abcheck-vendor_A-20261130-1734.json)", "JSON 결과 (abcheck-20261130-1734 (1).json)", "abcheck-colleague-20261130-1734.json 외 1개"].map(ABUI.sourceTag);
+      console.log(JSON.stringify({tags,
+        head: ABUI.onePageFragment(rows, m).match(/<header class="op-head">(.*?)<\\/header>/)[1],
+        bare: ABUI.onePageFragment(rows, {ruleName: "기본", when: "t"}).match(/<header class="op-head">(.*?)<\\/header>/)[1],
+        evil: ABUI.onePageFragment(rows, {source: "FASTA (<b>.fasta)", ruleName: "기본", when: "t"}).includes("&lt;b&gt;"),
+        title: ABUI.onePageDoc(rows, m).match(/<title>(.*?)<\\/title>/)[1],
+        mail: ABUI.toMailText(rows, m).split("\\n")[0]}));""")
+    assert out["tags"] == ["vendor_A", "colleague", "vendor_A-외2", "sequences", "x", "", "", "a_b_c", "(draft)_p", "",
+                           "vendor_A", "", "colleague-외1"]       # a file saved here keeps its input's name, not a longer one
+    assert out["head"] == "<b>AbCheck · 후보 3건</b><span>FASTA (vendor_A.fasta) · 규칙 기본 · 2026-11-30 17:34</span>"
+    assert out["bare"] == "<b>AbCheck · 후보 3건</b><span>규칙 기본 · t</span>"     # no source given: as before
+    assert out["evil"] is True
+    assert out["title"] == "AbCheck 후보 3건 · FASTA (vendor_A.fasta) · 2026-11-30 17:34"
+    assert out["mail"] == "AbCheck · 후보 3건 · FASTA (vendor_A.fasta) · 규칙 기본 · 2026-11-30 17:34"
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert 'const meta = () => ({ source: state.isExample ? "예시 데이터" : state.source,' in html
+    assert re.findall(r'save\((fileName\("[a-z]*", "[a-z]+"\)),', html) == ['fileName("", "csv")', 'fileName("", "json")', 'fileName("onepage", "html")']
+    assert "abcheck-${stamp()}" not in html and "abcheck-onepage-${stamp()}" not in html

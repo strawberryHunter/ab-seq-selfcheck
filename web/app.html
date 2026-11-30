@@ -603,6 +603,8 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     return [ABCHECK.readInput(text, "pasted" + kind)[0], "붙여넣은 표"];
   }
   const pad = (n) => String(n).padStart(2, "0");
+  /** abcheck[-kind][-input]-YYYYMMDD-HHMM.ext: two panels saved in one minute no longer share a name. */
+  const fileName = (kind, ext) => ["abcheck", kind, ABUI.sourceTag(state.isExample ? "" : state.source), stamp()].filter(Boolean).join("-") + "." + ext;
   const stamp = () => { const d = state.at || new Date(); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()); };
   const when = (d) => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}` : "";
   const whenShort = (d) => d ? `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}` : "";
@@ -639,7 +641,8 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
   const rules = () => state.rules.sets.find((s) => s.id === state.rules.active) || ABUI.DEFAULT_RULESET;
   const saveRules = () => store.set(K.rules, state.rules);
   const retriage = () => { if (state.payload) { state.rows = ABUI.buildRows(state.payload, rules()); state.pairs = ABUI.pairMap(state.rows); } };
-  const meta = () => ({ ruleName: rules().name, when: when(state.at), pairs: state.pairs, picked: state.picked, notes: state.notes, refs: ABUI.refNotes(state.rows, state.ref), all: state.rows });
+  // the input as the hero card names it, carried to the sheet, its title and the mail text (round 42)
+  const meta = () => ({ source: state.isExample ? "예시 데이터" : state.source, ruleName: rules().name, when: when(state.at), pairs: state.pairs, picked: state.picked, notes: state.notes, refs: ABUI.refNotes(state.rows, state.ref), all: state.rows });
 
   /* ---------- analysis ---------- */
   function setBusy(msg) { $("busy").innerHTML = msg ? `<div class="busy" role="status"><div>${esc(msg)}</div></div>` : ""; }
@@ -1675,8 +1678,8 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     on("x-tsv", "click", () => copy(ABUI.toTsv(state.openList, rules().name, state.notes, meta().refs), `표 ${state.openList.length}행 복사`));
     on("x-mail", "click", () => copy(ABUI.toMailText(state.rows, meta()), "메일용 글 복사"));
     on("x-fasta", "click", () => { const n = state.openList.filter((r) => r.inputOk).length; copy(ABUI.toFasta(state.openList), `FASTA ${n}건 복사`); });
-    on("x-csv", "click", () => save(`abcheck-${stamp()}.csv`, ABUI.toCsv(state.openList, rules().name, state.notes, meta().refs), "text/csv"));
-    on("x-json", "click", () => save(`abcheck-${stamp()}.json`, ABCHECK.toJSON(ABUI.withReview(ABUI.withRuleResults(state.payload, rules()), state.picked, state.notes, state.ref, state.entries)), "application/json"));
+    on("x-csv", "click", () => save(fileName("", "csv"), ABUI.toCsv(state.openList, rules().name, state.notes, meta().refs), "text/csv"));
+    on("x-json", "click", () => save(fileName("", "json"), ABCHECK.toJSON(ABUI.withReview(ABUI.withRuleResults(state.payload, rules()), state.picked, state.notes, state.ref, state.entries)), "application/json"));
     const slideCount = () => heroSlides(ABUI.tally(state.rows)).length;
     on("hero-prev", "click", () => { const n = slideCount(); state.hero = (Math.min(state.hero, n - 1) + n - 1) % n; render(); $("hero-prev").focus(); });
     on("hero-next", "click", () => { const n = slideCount(); state.hero = (Math.min(state.hero, n - 1) + 1) % n; render(); $("hero-next").focus(); });
@@ -1705,7 +1708,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     on("op-clear", "click", () => { state.picked = new Set(); saveMarks(); render(); });
     on("m-tsv", "click", () => copy(ABUI.toHitsTsv(state.openList), `모티프 ${ABUI.hitsTable(state.openList).length - 1}행 복사`));
     on("op-tsv", "click", () => copy(ABUI.toTsv(state.openList, rules().name, state.notes, meta().refs), `표 ${state.openList.length}행 복사`));
-    on("op-save", "click", () => save(`abcheck-onepage-${stamp()}.html`, ABUI.onePageDoc(state.openList, meta()), "text/html"));
+    on("op-save", "click", () => save(fileName("onepage", "html"), ABUI.onePageDoc(state.openList, meta()), "text/html"));
     const paper = view.querySelector(".paper .op");
     if (paper && $("op-pages")) $("op-pages").textContent = ` · A4 ${sheetPagesOf(paper)}쪽`;
     if (state.view === "rules") bindRules();
