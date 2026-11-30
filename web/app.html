@@ -1408,12 +1408,30 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     return h;
   }
 
+  /** How many A4 pages the sheet prints on: laid out off screen at the printed width. */
+  function sheetPagesOf(op) {
+    const probe = document.createElement("div");
+    probe.className = "op"; probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = `position:absolute;left:-99999px;top:0;width:${ABUI.SHEET_PAGE.width}px;visibility:hidden`;
+    probe.innerHTML = op.innerHTML;
+    document.body.appendChild(probe);
+    const box = (el) => el ? el.getBoundingClientRect() : { top: 0, bottom: 0, height: 0 };
+    const top = box(probe).top, table = box(probe.querySelector(".op-table")), head = box(probe.querySelector(".op-table thead"));
+    const pages = ABUI.sheetPages({
+      top: head.bottom - top, head: head.height,
+      rows: Array.from(probe.querySelectorAll(".op-table tbody tr")).map((tr) => tr.getBoundingClientRect().height),
+      foot: box(probe).bottom - table.bottom
+    });
+    probe.remove();
+    return pages;
+  }
+
   function viewOnepage() {
     const rows = ABUI.withPartnersAdjacent(state.rows.filter((r) => state.picked.has(r.index)), state.pairs);
     const t = ABUI.tally(state.rows, state.picked);
     const missing = rows.filter((r) => state.pairs[r.index] !== undefined && !state.picked.has(state.pairs[r.index])).length;
     state.openList = rows;
-    let h = `<div class="titlebar"><h1>한 장</h1><span class="cnt num">${rows.length}건</span>
+    let h = `<div class="titlebar"><h1>한 장</h1><span class="cnt num">${rows.length}건<span id="op-pages"></span></span>
       <div class="row">
         <button class="btn" type="button" id="op-add"${state.rows.some((r) => r.cats[0] === "review" && !state.picked.has(r.index)) ? "" : " disabled"}>검토 필요 ${t.review}건 넣기</button>
         <button class="btn" type="button" id="op-pair"${missing ? "" : " disabled"}>${missing ? `짝 체인 ${missing}건 넣기` : "짝 체인 넣기"}</button>
@@ -1511,7 +1529,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
         <dt>메일용 복사</dt><dd>건수와 규칙 해당 내용을 글로 복사</dd>
         <dt>FASTA 복사</dt><dd>지금 보이는 목록의 서열. 판정 불가 목록을 ANARCI · IMGT 에 붙여넣을 때</dd>
         <dt>CSV · JSON</dt><dd>CSV 는 지금 규칙 세트 기준. JSON 은 엔진 원본 출력이고, 기본이 아닌 규칙 세트를 쓰는 중이면 rule_set · rule_result 항목이, 고르거나 메모하거나 기준으로 둔 서열, 입력 오류인 서열 (다시 열 수 있게 넣은 글 그대로) 에는 review 항목이 더 붙음</dd>
-        <dt>한 장</dt><dd>북마크로 고른 후보만 A4 한 장 HTML 로 저장. 브라우저에서 열어 인쇄</dd>
+        <dt>한 장</dt><dd>북마크로 고른 후보만 A4 가로 HTML 로 저장. 브라우저에서 열어 인쇄. 체인당 한 줄로 메모 없이 약 20체인 (항체 10개) 이 한 쪽. 넘치면 제목 옆에 'A4 2쪽' 처럼 쪽수 표시</dd>
         <dt>이어서 하기</dt><dd>JSON 으로 저장한 파일을 다른 PC 나 다른 사람이 열면 (파일 열기 · 끌어다 놓기 · 붙여넣기) 고른 후보 · 메모 · 비교 기준 · pH 가 그대로 돌아옴. 기본이 아닌 규칙 세트로 저장한 파일은 알림이나 후보 전체 위쪽의 '파일의 규칙 적용' 을 눌러야 그 규칙으로 바뀜. 파일 여러 개를 함께 열면 고른 후보와 메모만 합치고 pH 와 규칙은 지금 값을 씀</dd></dl></section>
       <section class="card guide"><h2>단축키</h2><dl>
         <dt><kbd>/</kbd></dt><dd>검색</dd><dt><kbd>Enter</kbd> <kbd>↓</kbd></dt><dd>검색 칸에서 첫 결과로</dd><dt><kbd>Esc</kbd></dt><dd>상세 · 메뉴 닫기</dd>
@@ -1676,6 +1694,8 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     on("m-tsv", "click", () => copy(ABUI.toHitsTsv(state.openList), `모티프 ${ABUI.hitsTable(state.openList).length - 1}행 복사`));
     on("op-tsv", "click", () => copy(ABUI.toTsv(state.openList, rules().name, state.notes, meta().refs), `표 ${state.openList.length}행 복사`));
     on("op-save", "click", () => save(`abcheck-onepage-${stamp()}.html`, ABUI.onePageDoc(state.openList, meta()), "text/html"));
+    const paper = view.querySelector(".paper .op");
+    if (paper && $("op-pages")) $("op-pages").textContent = ` · A4 ${sheetPagesOf(paper)}쪽`;
     if (state.view === "rules") bindRules();
     const fig = $("fig");
     if (fig) bindFigure(fig);

@@ -930,8 +930,8 @@ def test_picks_and_notes_travel_with_the_exports():
     assert out["csvRow2"] == [""]
     assert out["tsvHead"] == ["메모"] and out["tsvRow1"] == ['대표 <b>후보</b>, "1순위"'] and out["tsvRow5"] == ["N56Q 변이체 제작"]
     assert len(out["tsvWidths"]) == 1                                        # every line has the same number of columns
-    assert out["pageNote"] == ['<tr class="op-note"><td colspan="7"><small>메모</small> 대표 &lt;b&gt;후보&lt;/b&gt;, &quot;1순위&quot;</td></tr>',
-                               '<tr class="op-note"><td colspan="7"><small>메모</small> N56Q 변이체 제작</td></tr>']
+    assert out["pageNote"] == ['<tr class="op-note"><td colspan="9"><small>메모</small> 대표 &lt;b&gt;후보&lt;/b&gt;, &quot;1순위&quot;</td></tr>',
+                               '<tr class="op-note"><td colspan="9"><small>메모</small> N56Q 변이체 제작</td></tr>']
     assert out["pagePlain"] is False
 
 
@@ -1182,10 +1182,10 @@ def test_differences_from_the_reference_travel_with_the_exports():
         "고른 후보 3\n- parent (VH)\n- point (VH): 발현량 높음\n  기준 parent 대비: F10Y N56Q H80R"
         "\n- longer3 (VH)\n  기준 parent 대비: F10Y · CDR-H3 길이 다름"
         "\n\nKabat 근사 · ANARCI/IMGT 아님 · 종합 판정 없음")
-    assert out["pageRows"][0] == '<tr class="op-note op-noted"><td colspan="7"><small>기준 parent 대비</small> <span class="op-subs">F10Y N56Q H80R</span></td></tr>'
-    assert out["pageRows"][1] == '<tr class="op-note"><td colspan="7"><small>메모</small> 발현량 높음</td></tr>'
-    assert out["pageRows"][2] == '<tr class="op-note"><td colspan="7"><small>기준 parent 대비</small> 차이 없음</td></tr>'
-    assert out["pageRows"][3] == '<tr class="op-note"><td colspan="7"><small>기준 parent 대비</small> <span class="op-subs">F10Y</span> · CDR-H3 길이 다름</td></tr>'
+    assert out["pageRows"][0] == '<tr class="op-note op-noted"><td colspan="9"><small>기준 parent 대비</small> <span class="op-subs">F10Y N56Q H80R</span></td></tr>'
+    assert out["pageRows"][1] == '<tr class="op-note"><td colspan="9"><small>메모</small> 발현량 높음</td></tr>'
+    assert out["pageRows"][2] == '<tr class="op-note"><td colspan="9"><small>기준 parent 대비</small> 차이 없음</td></tr>'
+    assert out["pageRows"][3] == '<tr class="op-note"><td colspan="9"><small>기준 parent 대비</small> <span class="op-subs">F10Y</span> · CDR-H3 길이 다름</td></tr>'
     assert len(out["pageRows"]) == 6 and out["pagePlain"] is False
 
 
@@ -1434,3 +1434,32 @@ def test_mail_text_writes_the_chain_only_when_the_name_does_not_say_it():
       console.log(JSON.stringify({picked, marks: ["Ab-21 VH", "mAb01_LC", "1A2H", "x_VH_VL", "plain", "VH"].map(ABUI.markedChain)}));""")
     assert out["picked"] == ["- Ab-12 (VH)", "- Ab-21 VH", "- Ab-32_VH", "- x_VL (VH)", "- mAb01 heavy chain", "- Ab-21 LC", "- 1A2L"]
     assert out["marks"] == ["H", "L", "H", None, None, "H"]         # marks that disagree say nothing; a bare "VH" says VH
+
+
+@needs_node
+def test_sheet_is_one_line_a_chain_and_counts_its_a4_pages():
+    """Round 39: ten antibodies (20 chains) printed on two A4 pages; every chain took two lines (a CDR
+    label over each sequence, pI over GRAVY) and the saved file had both a 12 mm body padding and the
+    12 mm page margin in print."""
+    out = _node("""
+      const rows = ABUI.buildRows(ABCHECK.analyze(entries.slice(0, 4), 7.4));
+      const frag = ABUI.onePageFragment(rows, {ruleName: "기본", when: "t"});
+      const doc = ABUI.onePageDoc(rows, {ruleName: "기본", when: "t"});
+      console.log(JSON.stringify({
+        page: ABUI.SHEET_PAGE,
+        // title + head 73 px, rows of 27, foot 28: 22 rows = 73 + 594 + 28 = 695 fits; with 23 the foot goes over.
+        // page 2 holds (702 - 40) / 27 = 24 rows: 46 rows end at 40 + 23 * 27 + 28 = 689, 47 put the foot on page 3
+        pages: [0, 22, 23, 46, 47].map(n => ABUI.sheetPages({top: 73, head: 40, rows: Array(n).fill(27), foot: 28})),
+        // round 39: 706 px of content, rows of 27 and 45, printed on 2 pages
+        round39: ABUI.sheetPages({top: 73, head: 40, rows: Array(20).fill(27).concat([45, 45]), foot: 28}),
+        tall: ABUI.sheetPages({top: 73, head: 40, rows: [900], foot: 28}),
+        head: (frag.match(/<th[^>]*>[^<]*<\\/th>/g) || []).map(h => h.replace(/<[^>]+>/g, "")),
+        smallInSeq: /class="op-seq"[^>]*><small>/.test(frag), cells: (frag.match(/<tr><td class="op-id">.*?<\\/tr>/) || [""])[0].split("<td").length - 1,
+        printPadding: doc.includes("@media print{body{padding:0}}")}));""")
+    assert out["page"] == {"width": 1032, "height": 702}           # A4 landscape inside 12 mm margins, CSS px
+    assert out["pages"] == [1, 1, 2, 2, 3]
+    assert out["round39"] == 2
+    assert out["tall"] == 2                           # a row taller than a page still starts on page 1
+    assert out["head"] == ["서열", "체인", "CDR1", "CDR2", "CDR3", "규칙 해당", "주석", "pI", "GRAVY"]
+    assert out["smallInSeq"] is False and out["cells"] == 9
+    assert out["printPadding"] is True

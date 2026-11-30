@@ -1385,43 +1385,50 @@
   }
 
   /** The one-page sheet for picked candidates: an HTML fragment (no verdict wording). */
+  var SHEET_COLS = 9;      // 서열 · 체인 · CDR1 · CDR2 · CDR3 · 규칙 해당 · 주석 · pI · GRAVY
+
   function onePageFragment(rows, meta) {
     var head = '<header class="op-head"><b>AbCheck · 후보 ' + rows.length + "건</b><span>규칙 " + esc(meta.ruleName) +
       " · " + esc(meta.when) + "</span></header>";
     var name = nameWriter(meta.all || rows);
     var body = rows.map(function (r) {
+      // one line per chain (round 39: ten antibodies took two A4 pages at two lines a chain). The column
+      // says CDR1 and the chain has its own column, so a cell holds the residues only
       var cdrCells = [0, 1, 2].map(function (n) {
         var c = r.cdrs[n];
-        return "<td class=\"op-seq\">" + (c ? "<small>" + esc(c.name) + "</small>" + markedCdr(c, r.hits) : "-") + "</td>";
+        return "<td class=\"op-seq\"" + (c ? " title=\"" + esc(c.name) + "\"" : "") + ">" + (c ? markedCdr(c, r.hits) : "-") + "</td>";
       }).join("");
       var hits = r.reasons.length ? r.reasons.map(esc).join("<br>") : "-";
       var anno = !r.inputOk ? "입력 오류" : !r.cdrs.length ? "CDR 주석 실패" : r.confident ? "신뢰 가능" : "신뢰 불가";
       var note = meta.notes && meta.notes[r.index], rf = meta.refs && meta.refs[r.index];
-      return "<tr" + (note || rf ? " class=\"op-noted\"" : "") + "><td class=\"op-id\"><b>" + esc(name(r)) + "</b><small>" + esc(chainName(r) || "-") + " · " + (r.length || "-") +
-        " aa</small></td>" + cdrCells + "<td>" + hits + "</td><td>" + anno + "</td><td class=\"op-num\">" +
-        (r.pI === null ? "-" : r.pI.toFixed(2)) + "<br>" + (r.gravy === null ? "-" : r.gravy.toFixed(3)) + "</td></tr>" +
-        (rf ? "<tr class=\"op-note" + (note ? " op-noted" : "") + "\"><td colspan=\"7\"><small>기준 " + esc(rf.id) + " 대비</small> " +
+      return "<tr" + (note || rf ? " class=\"op-noted\"" : "") + "><td class=\"op-id\"><b>" + esc(name(r)) + "</b></td><td class=\"op-chain\">" +
+        esc(chainName(r) || "-") + " · " + (r.length || "-") + " aa</td>" + cdrCells + "<td>" + hits + "</td><td class=\"op-anno\">" + anno + "</td><td class=\"op-num\">" +
+        (r.pI === null ? "-" : r.pI.toFixed(2)) + "</td><td class=\"op-num\">" + (r.gravy === null ? "-" : r.gravy.toFixed(3)) + "</td></tr>" +
+        (rf ? "<tr class=\"op-note" + (note ? " op-noted" : "") + "\"><td colspan=\"" + SHEET_COLS + "\"><small>기준 " + esc(rf.id) + " 대비</small> " +
           // substitutions in the sequence font, words in the text font
           rf.text.split(" · ").map(function (part) { return /^[A-Z][0-9]+[A-Z]/.test(part) ? "<span class=\"op-subs\">" + esc(part) + "</span>" : esc(part); }).join(" · ") +
           "</td></tr>" : "") +
-        (note ? "<tr class=\"op-note\"><td colspan=\"7\"><small>메모</small> " + esc(note) + "</td></tr>" : "");
+        (note ? "<tr class=\"op-note\"><td colspan=\"" + SHEET_COLS + "\"><small>메모</small> " + esc(note) + "</td></tr>" : "");
     }).join("");
-    return head + "<table class=\"op-table\"><thead><tr><th>서열</th><th>CDR1</th><th>CDR2</th><th>CDR3</th><th>규칙 해당</th>" +
-      "<th>주석</th><th class=\"op-num\">pI<br>GRAVY</th></tr></thead><tbody>" + body + "</tbody></table>" +
+    return head + "<table class=\"op-table\"><thead><tr><th>서열</th><th>체인</th><th>CDR1</th><th>CDR2</th><th>CDR3</th><th>규칙 해당</th>" +
+      "<th>주석</th><th class=\"op-num\">pI</th><th class=\"op-num\">GRAVY</th></tr></thead><tbody>" + body + "</tbody></table>" +
       "<footer class=\"op-foot\">밑줄 = liability 모티프 · Kabat 근사 · ANARCI/IMGT 아님 · 종합 판정 없음 · 로컬 처리</footer>";
   }
 
   var ONE_PAGE_CSS =
     "@page{size:A4 landscape;margin:12mm}" +
-    ".op{font-family:Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;color:#1A1F1C;font-size:13px}" +
+    // a fixed line height: the screen inherits the app's 1.6, the saved file the browser's default,
+    // and the page count on screen is measured with this CSS (round 39 counted 2 pages for 1)
+    ".op{font-family:Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;color:#1A1F1C;font-size:13px;line-height:18px}" +
     ".op-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #1A1F1C;padding-bottom:6px;margin-bottom:8px}" +
     ".op-head b{font-size:17px}.op-head span{color:#5A6469}" +
     ".op-table{width:100%;border-collapse:collapse}" +
     ".op-table th{text-align:left;font-size:13px;color:#5A6469;border-bottom:1px solid #1A1F1C;padding:6px}" +
-    ".op-table td{border-bottom:1px solid #E3E8E6;padding:6px;vertical-align:top}" +
+    ".op-table td{border-bottom:1px solid #E3E8E6;padding:4px 6px;vertical-align:top}" +
+    ".op-id b,.op-chain,.op-anno{white-space:nowrap}.op-chain{color:#5A6469}" +
     ".op-table tr.op-noted td{border-bottom:none}.op-table tr.op-note td{padding-top:0}.op-note small{color:#5A6469;font-size:13px;margin-right:6px}" +
     ".op-id small,.op-seq small{display:block;color:#5A6469;font-size:13px;font-family:inherit}" +
-    ".op-seq{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}" +
+    ".op-seq{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}" +      // a CDR cut in two reads as two
     ".op-seq u{text-decoration:underline 2px;text-underline-offset:3px}" +
     ".op-subs{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}" +
     ".op-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}" +
@@ -1429,9 +1436,31 @@
     "tr{break-inside:avoid}";
 
   /** The same sheet as a standalone HTML document to open and print. */
+  /** A4 landscape inside the 12 mm margins of ONE_PAGE_CSS, in CSS pixels (96 per inch): 273 x 186 mm. */
+  var SHEET_PAGE = { width: Math.round(273 * 96 / 25.4), height: Math.floor(186 * 96 / 25.4) };
+
+  /**
+   * Printed pages of a sheet laid out at SHEET_PAGE.width: rows are stacked page by page as the
+   * browser prints them -- a row is never split (tr{break-inside:avoid}) and the table head repeats
+   * on every page. parts = {top: title + table head on page 1, head: table head, rows: [heights],
+   * foot: line under the table}, all in CSS pixels. Round 39 divided the whole height by the page
+   * height with a few pixels of slack and showed 1 page for a sheet that printed on 2.
+   */
+  function sheetPages(parts) {
+    var H = SHEET_PAGE.height, pages = 1, used = parts.top || 0;
+    (parts.rows || []).forEach(function (h) {
+      if (used + h > H && used > (pages === 1 ? parts.top || 0 : parts.head || 0)) { pages++; used = (parts.head || 0) + h; }
+      else used += h;
+    });
+    if (used + (parts.foot || 0) > H) pages++;
+    return pages;
+  }
+
   function onePageDoc(rows, meta) {
+    // on screen the file keeps a 12 mm white border; in print the @page margin is the border
+    // (both used to apply, which left room for eleven chains on a page)
     return "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><title>AbCheck 후보 " + rows.length +
-      "건</title><style>body{margin:0;padding:12mm;background:#fff}" + ONE_PAGE_CSS + "</style></head><body><div class=\"op\">" +
+      "건</title><style>body{margin:0;padding:12mm;background:#fff}@media print{body{padding:0}}" + ONE_PAGE_CSS + "</style></head><body><div class=\"op\">" +
       onePageFragment(rows, meta) + "</div></body></html>";
   }
 
@@ -1445,6 +1474,6 @@
     combineEntries: combineEntries, pastedKind: pastedKind, stripNumbering: stripNumbering, pairKey: pairKey, pairName: pairName, pairMap: pairMap, antibodyUnits: antibodyUnits, preferredUnit: preferredUnit,
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
-    markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, markedChain: markedChain, chainAfterName: chainAfterName
+    markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName
   };
 });
