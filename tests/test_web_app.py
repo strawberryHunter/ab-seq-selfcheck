@@ -1530,3 +1530,81 @@ def test_controls_of_two_same_name_chains_have_different_spoken_names():
     assert 'role="dialog" aria-modal="true" aria-labelledby="sheet-title sheet-chain"' in html
     # no control is named by the bare name any more
     assert 'aria-label="${esc(r.id)} 상세"' not in html and 'aria-label="${esc(r.id)} 고르기"' not in html
+
+
+def _expected_compare(parent: str, variant: str):
+    """Dotted CDRs and CDR / FR difference counts of a same-length variant, from the Python engine's
+    CDR borders (an independent account of what CDR 비교 should show)."""
+    from abcheck.annotate import annotate
+    a, b = annotate(parent), annotate(variant)
+    names = sorted(a.cdrs, key=lambda n: a.cdrs[n].start)
+    assert [b.cdrs[n].start for n in names] == [a.cdrs[n].start for n in names]   # substitutions move no border
+    dots = [''.join('·' if x == y else y for x, y in zip(a.cdrs[n].seq, b.cdrs[n].seq)) for n in names]
+    in_cdr = {i for n in names for i in range(a.cdrs[n].start, a.cdrs[n].end + 1)}
+    diff = [i + 1 for i, (x, y) in enumerate(zip(parent, variant)) if x != y]
+    return dots, str(sum(i in in_cdr for i in diff)), str(sum(i not in in_cdr for i in diff))
+
+
+@needs_node
+def test_cdr_compare_copies_the_dotted_table_as_the_screen_shows_it():
+    """Round 44: a parent and five variants with known substitutions (those of round 40); CDR 비교
+    showed every difference right, but the dotted table and the counts could only be read off the
+    screen. The copy is checked against the Python engine's CDR borders."""
+    corpus = json.loads((ROOT / "data" / "synthetic" / "sequences.json").read_text(encoding="utf-8"))
+    seq = {r["id"]: r["sequence"] for r in corpus["sequences"]}
+    subs = {"P1-v1": ("H", "G101A"), "P1-v2": ("H", "N52A F58A"), "P1-v3": ("H", "H80A"), "P1-v4": ("H", "I5A Y103A"), "P1-v5": ("L", "D91A")}
+    def apply(s, text):
+        s = list(s)
+        for t in text.split():
+            pos = int(t[1:-1]); assert s[pos - 1] == t[0], t; s[pos - 1] = t[-1]
+        return "".join(s)
+    entries = []
+    for v, (chain, text) in subs.items():          # the parent last on the list: the reference still comes first
+        entries += [[v, apply(seq["SYN-VH-001"], text) if chain == "H" else seq["SYN-VH-001"]],
+                    [v, apply(seq["SYN-VL-001"], text) if chain == "L" else seq["SYN-VL-001"]]]
+    entries += [["P1", seq["SYN-VH-001"]], ["P1", seq["SYN-VL-001"]]]
+    out = _node(f"""
+      const rows = ABUI.buildRows(ABCHECK.analyze({json.dumps(entries)}, 7.4));
+      const refs = {{H: rows[10], L: rows[11]}};
+      console.log(JSON.stringify({{with: ABUI.compareTable(rows, refs), without: ABUI.compareTable(rows, {{}}),
+        onlyH: ABUI.compareTable(rows, {{H: rows[10]}}).slice(0, 2), tsv: ABUI.toCompareTsv(rows, refs).split("\\n").length}}));""")
+    head, *recs = out["with"]
+    assert head == ["체인", "서열 이름", "분류", "CDR 차이", "FR 차이", "CDR1", "CDR2", "CDR3"]
+    assert [(r[0], r[1]) for r in recs] == [("VH", "P1")] + [("VH", v) for v in subs] + [("VL", "P1")] + [("VL", v) for v in subs]
+    by = {(r[0], r[1]): r for r in recs}
+    assert by[("VH", "P1")][3:5] == ["기준", ""] and "·" not in "".join(by[("VH", "P1")][5:])
+    for v, (chain, text) in subs.items():
+        for c, parent in [("VH", seq["SYN-VH-001"]), ("VL", seq["SYN-VL-001"])]:
+            variant = apply(parent, text) if c[1] == chain else parent
+            dots, n_cdr, n_fr = _expected_compare(parent, variant)
+            assert by[(c, v)][5:] == dots, (c, v)
+            assert by[(c, v)][3:5] == [n_cdr, n_fr], (c, v)
+    assert by[("VH", "P1-v3")][3:5] == ["0", "1"] and by[("VH", "P1-v4")][3:5] == ["1", "1"]   # FR changes are counted apart
+    # without a reference: no 차이 columns, CDRs written out, list order
+    assert out["without"][0] == ["체인", "서열 이름", "분류", "CDR1", "CDR2", "CDR3"]
+    assert [r[1] for r in out["without"][1:7]] == list(subs) + ["P1"] and "·" not in json.dumps(out["without"])
+    # a reference for VH only: VL rows keep empty 차이 cells (checked on the first row only)
+    assert out["onlyH"][1][:5] == ["VH", "P1", out["with"][1][2], "기준", ""]
+    assert out["tsv"] == 13
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert 'const delta = (r) => r === ref ? `<span class="chip">기준</span>` : ABUI.cdrDelta(ref, r);' in html   # the screen counts with the same function
+    assert 'const frDelta = (r) => r === ref ? "" : ABUI.frDelta(ref, r);' in html
+    assert 'copy(ABUI.toCompareTsv(rows, refs),' in html
+
+
+@needs_node
+def test_cdr_compare_copy_leaves_out_a_chain_the_search_hid():
+    """The screen draws no VH table when a search leaves no VH row, even with a VH reference set;
+    the copy must not add that reference row on its own."""
+    corpus = json.loads((ROOT / "data" / "synthetic" / "sequences.json").read_text(encoding="utf-8"))
+    seq = {r["id"]: r["sequence"] for r in corpus["sequences"]}
+    entries = [["A", seq["SYN-VH-001"]], ["A", seq["SYN-VL-001"]], ["B", seq["SYN-VH-002"]], ["B", seq["SYN-VL-002"]]]
+    out = _node(f"""
+      const rows = ABUI.buildRows(ABCHECK.analyze({json.dumps(entries)}, 7.4));
+      const refs = {{H: rows.find((r) => r.chain === "H"), L: rows.find((r) => r.chain === "L")}};
+      const onlyVl = rows.filter((r) => r.chain === "L");
+      const onlyRefVh = rows.filter((r) => r === refs.H);
+      console.log(JSON.stringify({{vl: ABUI.compareTable(onlyVl, refs).slice(1).map((r) => r[0]),
+        refOnly: ABUI.compareTable(onlyRefVh, refs).slice(1).map((r) => r[0] + " " + r[3])}}));""")
+    assert out["vl"] == ["VL", "VL"]                  # no VH reference row without VH rows on the list
+    assert out["refOnly"] == ["VH 기준"]             # the reference itself found by the search still shows

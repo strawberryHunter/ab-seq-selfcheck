@@ -1297,6 +1297,60 @@
     return tableWithNotes(rows, ruleName, notes, refs).map(function (rec) { return rec.map(clean).join("\t"); }).join("\n");
   }
 
+  /* ---------- CDR 비교 ---------- */
+  var CDR_NAMES = { H: ["CDR-H1", "CDR-H2", "CDR-H3"], L: ["CDR-L1", "CDR-L2", "CDR-L3"] };
+  function cdrOf(r, name) { return r.cdrs.filter(function (c) { return c.name === name; })[0]; }
+
+  /** Residues of the three CDRs that differ from the reference, as text: "길이 다름" when a CDR has
+      another length or is missing (no alignment is made). */
+  function cdrDelta(ref, r) {
+    var ds = (CDR_NAMES[r.chain] || []).map(function (n) { return diffCdr(cdrOf(ref, n), cdrOf(r, n)); });
+    return ds.some(function (d) { return !d.comparable; }) ? "길이 다름"
+      : String(ds.reduce(function (n, d) { return n + d.count; }, 0));
+  }
+
+  /** The same over the frameworks: only where both annotations give the pieces ("-" otherwise)
+      and every piece has the reference's length. */
+  function frDelta(ref, r) {
+    var d = diffRegions(ref, r);
+    if (d.mode !== "regions") return "-";
+    var fr = d.regions.filter(function (g) { return /^FR/.test(g.name); });
+    return fr.some(function (g) { return !g.comparable; }) ? "길이 다름"
+      : String(fr.reduce(function (n, g) { return n + g.count; }, 0));
+  }
+
+  /**
+   * CDR 비교 as a spreadsheet, rows as the screen shows them (round 44: the dotted table could only
+   * be read off the screen): VH then VL, the chain's reference first, its CDRs written out and the
+   * others' against it ("·" = same residue; a CDR of another length as it is). The two 차이 columns
+   * are there when a chain has a reference; refs = {H: row, L: row}.
+   */
+  function compareTable(rows, refs) {
+    refs = refs || {};
+    var withRef = !!(refs.H || refs.L), name = nameWriter(rows), out = [];
+    out.push(["체인", "서열 이름", "분류"].concat(withRef ? ["CDR 차이", "FR 차이"] : [], ["CDR1", "CDR2", "CDR3"]));
+    ["H", "L"].forEach(function (chain) {
+      var ref = refs[chain] || null;
+      var group = rows.filter(function (r) { return r.chain === chain && r.cdrs.length; });
+      if (!group.length) return;   // as on the screen: no table for a chain the list has none of
+      if (ref) group = [ref].concat(group.filter(function (r) { return r.index !== ref.index; }));
+      group.forEach(function (r) {
+        var other = ref && r.index !== ref.index;
+        var rec = [chainName(r), name(r), r.status];
+        if (withRef) rec.push(other ? cdrDelta(ref, r) : ref ? "기준" : "", other ? frDelta(ref, r) : "");
+        CDR_NAMES[chain].forEach(function (n) {
+          var c = cdrOf(r, n), d = c && other ? diffCdr(cdrOf(ref, n), c) : null;
+          rec.push(!c ? "-" : d && d.comparable ? d.text : c.seq);
+        });
+        out.push(rec);
+      });
+    });
+    return out;
+  }
+  function toCompareTsv(rows, refs) {
+    return compareTable(rows, refs).map(function (rec) { return rec.map(function (v) { return String(v).replace(/[\t\r\n]+/g, " "); }).join("\t"); }).join("\n");
+  }
+
   var HITS_HEAD = ["서열 이름", "체인", "분류", "항목", "모티프", "시작", "끝", "구간", "위험도", "기본 위험도"];
 
   /**
@@ -1499,6 +1553,6 @@
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
-    fileButton: fileButton, sourceTag: sourceTag
+    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv
   };
 });

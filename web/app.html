@@ -1286,7 +1286,8 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     const rows = ABUI.filterRows(state.rows, { view: "all", query: state.query }).filter((r) => r.cdrs.length);
     state.openList = rows;
     let more = 0;
-    let h = `<div class="titlebar"><h1>CDR 비교</h1><span class="cnt num">${rows.length}건</span></div>`;
+    let h = `<div class="titlebar"><h1>CDR 비교</h1><span class="cnt num">${rows.length}건</span>
+      <div class="row"><button class="btn" type="button" id="cmp-tsv"${rows.length ? "" : " disabled"} title="체인별 표 · 기준이 있으면 기준 대비 (· = 같은 잔기)">${icon("copy")}Excel용 복사</button></div></div>`;
     if (!rows.length) return h + `<div class="blank"><span>비교할 CDR 없음</span></div>`;
     const shared = ABUI.sharedCdrs(rows);
     if (shared.length) {
@@ -1324,18 +1325,8 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
         return `<td class="seqcell">${marked(c, r.hits, d && d.comparable ? d.text : undefined)}<small>${c.length}</small></td>`;
       };
       // frameworks are compared only where both annotations are confident and the piece has the same length
-      const frDelta = (r) => {
-        if (r === ref) return "";
-        const d = ABUI.diffRegions(ref, r);
-        if (d.mode !== "regions") return "-";
-        const fr = d.regions.filter((g) => /^FR/.test(g.name));
-        return fr.some((g) => !g.comparable) ? "길이 다름" : String(fr.reduce((n, g) => n + g.count, 0));
-      };
-      const delta = (r) => {
-        if (r === ref) return `<span class="chip">기준</span>`;
-        const ds = names.map((n) => ABUI.diffCdr(ref.cdrs.find((x) => x.name === n), r.cdrs.find((x) => x.name === n)));
-        return ds.some((d) => !d.comparable) ? "길이 다름" : String(ds.reduce((a, d) => a + d.count, 0));
-      };
+      const frDelta = (r) => r === ref ? "" : ABUI.frDelta(ref, r);
+      const delta = (r) => r === ref ? `<span class="chip">기준</span>` : ABUI.cdrDelta(ref, r);
       h += `<section class="card"><div class="row" style="margin-bottom:8px">${pick}</div><div class="scroll"><table class="keep"><thead><tr><th>${title} ${group.length}</th><th>분류</th>${ref ? `<th class="num">CDR 차이</th><th class="num">FR 차이</th>` : ""}${names.map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>` +
         group.slice(0, state.tableLimit).map((r) => `<tr class="click" data-i="${r.index}"><td class="nw"><button class="rowlink" type="button" data-open="${r.index}">${esc(r.id)}</button></td><td>${tag(r)}</td>` +
           (ref ? `<td class="num nw">${delta(r)}</td><td class="num nw">${frDelta(r)}</td>` : "") + names.map((n) => cell(r, n)).join("") + `</tr>`).join("") +
@@ -1534,7 +1525,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
         <dt>메모</dt><dd>후보 상세 위쪽의 한 줄 (200자). 카드에 보이고 메일용 글의 '고른 후보' · '메모' 단락, 한 장, Excel용 복사 · CSV 의 마지막 열, JSON 에 함께 실림</dd>
         <dt>목록에서 빼기</dt><dd>후보 상세 맨 아래. 뺀 뒤에도 고른 후보와 비교 기준은 같은 후보를 가리키며, 알림의 '되돌리기' 로 복구</dd></dl></section>
       <section class="card guide"><h2>비교 · 분포</h2><dl>
-        <dt>기준 대비 비교</dt><dd>CDR 비교에서 '기준' 후보를 고르면 나머지 후보는 기준과 같은 잔기를 · 으로, 다른 잔기만 글자로 표시. 길이가 다른 CDR 은 겹쳐 볼 수 없어 서열 그대로 두고 '길이 다름' 으로 표시 (정렬하지 않음)</dd>
+        <dt>기준 대비 비교</dt><dd>CDR 비교에서 '기준' 후보를 고르면 나머지 후보는 기준과 같은 잔기를 · 으로, 다른 잔기만 글자로 표시. 길이가 다른 CDR 은 겹쳐 볼 수 없어 서열 그대로 두고 '길이 다름' 으로 표시 (정렬하지 않음). 제목 줄의 Excel용 복사 는 이 표를 체인별로 화면 그대로 복사 (· 포함, 기준이 있으면 CDR 차이 · FR 차이 열도)</dd>
         <dt>기준 대비 전체 차이</dt><dd>기준은 CDR 비교의 '기준' 또는 후보 상세의 '기준으로' 로 정함. 기준이 있으면 같은 체인의 다른 후보 상세 맨 위에 다른 잔기를 전부 표시 (기준 잔기 · 이 후보의 서열 순번 · 이 후보 잔기, 예 N56Q). 두 서열을 CDR 경계에서 FR1 · CDR1 · FR2 · CDR2 · FR3 · CDR3 · FR4 로 잘라 조각끼리 겹쳐 보며, 길이가 다른 조각은 견주지 않음 (정렬하지 않음). 주석이 신뢰 불가이면 전체 길이가 같을 때만 자리별로 견줌. CDR 비교 표의 'FR 차이' 는 framework 조각의 다른 잔기 수. 기준이 있는 동안 한 장 · 메일용 글의 고른 후보 · Excel용 복사 · CSV 에 '기준 대비' 로 함께 실림 (치환이 30개를 넘으면 목록 대신 개수만)</dd>
         <dt>비슷한 CDR3</dt><dd>CDR 비교에서 차이 1 · 2 · 3 을 고르면 같은 체인에서 CDR3 길이가 같고 그 수 이하로만 다른 후보를 한 묶음으로 표시. 가장 가까운 후보와 이어 묶으므로 (단일 연결) 묶음 안의 두 후보는 그보다 더 다를 수 있고, 표의 '차이' 는 묶음 첫 후보 대비 잔기 수. 길이가 다른 CDR3 은 묶지 않음 (정렬하지 않음)</dd>
         <dt>모티프 분포</dt><dd>항목과 구간마다 그 모티프가 한 번이라도 있는 후보 수 (모티프 개수가 아니며 순위도 아님). 숫자를 누르면 그 후보만 목록에 표시되고, 목록의 칩을 누르면 해제</dd>
@@ -1708,6 +1699,11 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     });
     on("op-pair", "click", () => { state.openList.forEach((r) => { const p = state.pairs[r.index]; if (p !== undefined) state.picked.add(p); }); saveMarks(); render(); });
     on("op-clear", "click", () => { state.picked = new Set(); saveMarks(); render(); });
+    on("cmp-tsv", "click", () => {
+      const refs = {}, rows = state.openList;
+      ["H", "L"].forEach((c) => { const r = state.rows[state.ref[c]]; if (r && r.chain === c && r.cdrs.length) refs[c] = r; });
+      copy(ABUI.toCompareTsv(rows, refs), `CDR 비교 ${ABUI.compareTable(rows, refs).length - 1}행 복사`);
+    });
     on("m-tsv", "click", () => copy(ABUI.toHitsTsv(state.openList), `모티프 ${ABUI.hitsTable(state.openList).length - 1}행 복사`));
     on("op-tsv", "click", () => copy(ABUI.toTsv(state.openList, rules().name, state.notes, meta().refs), `표 ${state.openList.length}행 복사`));
     on("op-save", "click", () => save(fileName("onepage", "html"), ABUI.onePageDoc(state.openList, meta()), "text/html"));
