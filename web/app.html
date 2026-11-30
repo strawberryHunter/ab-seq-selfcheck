@@ -1445,7 +1445,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
           <label class="sr" for="r-paste">복사한 규칙</label><input id="r-paste" type="text" spellcheck="false" autocomplete="off" placeholder="복사한 규칙 붙여넣기">
           <button class="btn" type="button" id="r-import">가져오기</button></div></div>
         <div class="frow"><span>모티프</span><div class="toggles">${ABUI.MOTIFS.map((x) =>
-          `<button class="toggle" type="button" data-motif="${esc(x.pattern)}" aria-pressed="${rs.motifs.includes(x.pattern)}" title="${esc(x.label)} · 기본 ${x.base}"${dis}>${esc(x.short)}</button>`).join("")}</div></div>
+          `<button class="toggle" type="button" data-rule-motif="${esc(x.pattern)}" aria-pressed="${rs.motifs.includes(x.pattern)}" title="${esc(x.label)} · 기본 ${x.base}"${dis}>${esc(x.short)}</button>`).join("")}</div></div>
         <div class="frow"><span>위치</span>${seg("where", Object.entries(ABUI.WHERE), rs.where)}</div>
         <div class="frow"><span>최소 위험도</span>${seg("minRisk", [["높음", "높음"], ["중간", "중간 이상"], ["낮음", "낮음 이상"]], rs.minRisk)}</div>
         <div class="frow"><span>비결합 Cys</span>${seg("cys", Object.entries(ABUI.CYS), rs.cys)}</div>
@@ -1779,9 +1779,11 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       if (!name) { e.target.value = rs.name; return toast("이름이 비어 있음"); }
       rs.name = name; saveRules(); render();
     });
-    $("view").querySelectorAll("[data-motif]").forEach((b) => b.addEventListener("click", () => {
+    // its own attribute: the counts of 모티프 분포 are [data-motif] and open the list (round 37 found every
+    // toggle here also ran that handler and left the page for an empty, filtered list)
+    $("view").querySelectorAll("[data-rule-motif]").forEach((b) => b.addEventListener("click", () => {
       const rs = editable(); if (!rs) return;
-      const p = b.dataset.motif;
+      const p = b.dataset.ruleMotif;
       rs.motifs = rs.motifs.includes(p) ? rs.motifs.filter((x) => x !== p) : rs.motifs.concat([p]);
       Object.assign(rs, ABUI.normalizeRuleSet(rs));
       changed();

@@ -1407,3 +1407,14 @@ def test_validation_figures_match_the_documents():
         lines = [line for line in validation.splitlines() if line.startswith("| " + name)]
         assert any(all(v in line for v in (annot, conf, chain)) for line in lines), (name, annot, conf, chain)
         assert any(mismatch in line for line in lines), (name, mismatch)
+
+
+def test_each_clickable_data_attribute_has_one_handler():
+    """Two screens must not share a clickable attribute. Round 37: the rule toggles of 선별 규칙 were
+    [data-motif] like the counts of 모티프 분포, whose handler is bound on every screen, so each toggle
+    also left the page for an empty list filtered by that motif."""
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    bound = re.findall(r'querySelectorAll\("\[(data-[a-z-]+)\]"\)\.forEach\(\(b\) => b\.addEventListener\("click"', html)
+    twice = sorted({a for a in bound if bound.count(a) > 1})
+    assert bound and not twice, f"attributes with more than one click handler: {twice}"
+    assert 'class="toggle" type="button" data-rule-motif=' in html
