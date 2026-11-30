@@ -10,6 +10,12 @@ so proprietary sequences never leave the machine.
 
 **English** · [한국어](README.ko.md)
 
+**Try it in the browser: [AbCheck](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)** — nothing to install; the analysis runs in
+the page and sequences are not sent anywhere. The same page is
+[`web/abcheck.html`](web/abcheck.html) in this repository.
+
+![AbCheck in the browser: eight antibodies pasted as FASTA, listed as VH+VL pairs with the triage result of each chain](docs/img/app-list.png)
+
 ```bash
 python3 -m abcheck.cli candidates.fasta --html
 ```
@@ -118,47 +124,57 @@ processed), `1` some input failed validation, `2` input could not be read.
 
 ## Browser app
 
-`web/abcheck.html` is the same analysis as one self-contained page. Open the file in a
-browser and paste sequences or drop files; the page contains no network call (a test
-checks this), so sequences stay on the machine.
+[`web/abcheck.html`](web/abcheck.html) ([live copy](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)) is the same analysis as one
+self-contained page: open it, paste sequences or drop files. The page makes no network call
+(a test checks this), so sequences stay on the machine. Screens and messages are in Korean.
 
-- **Same engine.** `web/abcheck-engine.js` is a JavaScript port of `abcheck/`.
-  `scripts/js_parity.py` runs both on the synthetic corpus and on edge cases and compares
-  every output field; `tests/test_js_parity.py` fails on any difference (it needs `node`
-  and is skipped without it).
-- **Around the engine** (`web/app-lib.js`, tested through `node` in `tests/test_web_app.py`):
-  rows pasted from a spreadsheet, several files at once, triage rule sets kept in the
-  browser (the default set reproduces the engine's triage; a set can be handed to a
-  colleague as one line of text), VH/VL partner chains found by name and shown as one
-  antibody with each chain's own result, CDR comparison against a reference candidate
-  (a dot where a residue is the same; no alignment is made), groups of candidates whose
-  CDR3 have the same length and differ in a few residues, a table of how the motifs
-  spread over the panel (candidates per motif and region; a number opens those
-  candidates), a substitution trial in the candidate drawer (`N56Q` is applied and run
-  through the same engine and rule set, shown beside the parent, and can be added to the
-  list; places are 1-based places in the sequence as entered, not Kabat numbers), a note
-  per candidate, a pI × GRAVY scatter, a one-page sheet for picked candidates, and
-  exports (table for a spreadsheet, mail text, FASTA, CSV, JSON; picks and notes travel
-  with the mail text, the sheet and the tables). With a reference set, every residue in
-  which another candidate of that chain differs is listed over the whole domain, piece
-  by piece (FR1 · CDR1 · … · FR4, cut at the engine's CDR borders; a piece of another
-  length is named and left out, no alignment is made), and that line goes out with the
-  sheet, the mail text and the tables. The pH can be changed for the list on screen
-  (only net charge depends on it). One line per detected motif can be copied for a
-  spreadsheet. The JSON result carries the review (picks, notes, references under a
-  key `review`, which also keeps the text of an input that was rejected, so the file can
-  be opened again; without marks and rejected inputs the file equals the CLI's `--json`
-  output) and gives it back when it is opened, so a review can be handed to a colleague
-  or another PC.
-- **Shell.** The layout values are shared with two sibling tools and measured by one
-  script (`series-check.mjs`, kept outside this repository); the only addresses in the
-  page are two links to those tools and the link to `VALIDATION.md`, each followed only
-  when the viewer presses it.
-- **Build.** `python3 web/build.py` inlines `web/app.html`, `web/app-lib.js`, the engine
-  and the bundled fonts into `web/abcheck.html`. `python3 web/build.py --check` fails when
-  the committed page is stale; the test suite runs the same check.
-- [CHANGELOG.md](CHANGELOG.md) lists each version of the page with the steps a task took
-  before and after.
+### What a review takes
+
+| Task | By hand | In the page |
+|---|---|---|
+| Enter a panel | one sequence at a time | paste FASTA or spreadsheet rows, or drop several FASTA · CSV · TSV · JSON files at once: 3 actions |
+| Find liability motifs with their CDR / framework place | read every sequence | automatic, underlined in the CDRs and listed per chain |
+| Filter by the team's criteria | check each candidate | a rule set made once (7 actions), kept in the browser and applied to every analysis; handed to a colleague as one line of text |
+| Results into a spreadsheet or a mail | retype | 1 click: Excel table, mail text, FASTA, CSV, JSON |
+| Compare a parent with its variants | read two sequences side by side | 3 actions: every substitution against the reference, piece by piece over the whole domain |
+| Meeting sheet | build a table | 1 click per antibody + 2; ten antibodies fit one A4 page, and the page count shows before saving |
+
+Steps were counted by doing each task with real input; [CHANGELOG.md](CHANGELOG.md) has the
+count before and after each version of the page.
+
+![CDR 비교 with P1 as the reference: a dot where a variant has the reference's residue, CDR and framework differences counted](docs/img/app-compare.png)
+
+![The candidate drawer of P1-v4: what it changes against P1 (I5A in FR1, Y103A in CDR-H3) and the two side by side](docs/img/app-drawer.png)
+
+![한 장: the picked antibodies on one A4 sheet with their substitutions against P1 and a note](docs/img/app-sheet.png)
+
+<img src="docs/img/app-phone.png" width="260" alt="The list on a phone, dark theme">
+
+### How it is built
+
+- **Same engine.** [`web/abcheck-engine.js`](web/abcheck-engine.js) is a JavaScript port of
+  `abcheck/`. [`scripts/js_parity.py`](scripts/js_parity.py) runs both engines and compares
+  every output field: `tests/test_js_parity.py` does it on the synthetic corpus and edge cases
+  (it needs `node`), and on the 7,000 OAS sequences of the validation it found 0 differences
+  ([VALIDATION.md](VALIDATION.md#browser-engine)).
+- **Around the engine.** [`web/app-lib.js`](web/app-lib.js) holds the page's own logic as pure
+  functions, tested through `node` in `tests/test_web_app.py`: reading pasted and dropped
+  input, rule sets (the default set reproduces the engine's triage on every parity
+  analysis), VH/VL partners found by name (exactly two chains, one VH and one VL by the
+  engine), comparison against a reference (no alignment: pieces of another length are named
+  and left out), groups of candidates whose CDR3 differ in a few residues, the motif
+  table, substitution trials (`N56Q` applied and run through the same engine and rules),
+  notes, and every export. A JSON result carries the review (picks, notes, references) and
+  gives it back when it is opened; without marks it equals the CLI's `--json` output.
+- **What it does not do.** No overall score and no ranking by liability count; risk is
+  written as text, not colour; a candidate whose CDR borders are not confident is
+  "판정 불가", never "기준 해당 없음".
+- **Shell.** The layout values are shared with two sibling tools and measured by one script
+  kept outside this repository; the only addresses in the page are links to those tools
+  and to `VALIDATION.md`, followed only when pressed.
+- **Build.** `python3 web/build.py` inlines `web/app.html`, `web/app-lib.js`, the engine and
+  the bundled fonts into `web/abcheck.html`; `--check` fails when the committed page is
+  stale, and the test suite runs the same check.
 
 ## What it reports
 
@@ -277,6 +293,7 @@ scripts/          synthetic corpus generator · OAS → FASTA converter · two v
 data/synthetic/   24 synthetic sequences with ground-truth CDR coordinates
 sample_output/    example HTML report
 docs/manual/      user manual PDF (Korean) and the script that builds it from live output
+docs/img/         screenshots of the browser app (synthetic sequences)
 tests/            test suite
 web/              browser app: app.html + app-lib.js + abcheck-engine.js → build.py → abcheck.html
 CHANGELOG.md      browser app versions: what changed, why, steps before → after

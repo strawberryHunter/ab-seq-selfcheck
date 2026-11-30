@@ -355,3 +355,17 @@ def test_korean_summary_example_matches_real_output():
         key = "합계" if row[0] == "합계" else row[0]
         assert key in actual, f"{key} is not in the real summary output"
         assert row == actual[key], f"README.ko.md {row} vs real {actual[key]}"
+
+
+def test_readme_images_exist_and_both_readmes_link_the_same_live_page():
+    """The screenshots of the browser app are part of the landing page: a renamed file breaks it."""
+    for read in (_readme, _readme_en):
+        text = read()
+        images = re.findall(r'!\[[^\]]*\]\(([^)]+)\)', text) + re.findall(r'<img src="([^"]+)"', text)
+        assert len(images) >= 5
+        for path in images:
+            assert (REPO_ROOT / path).is_file(), path
+    links = [set(re.findall(r"https://claude\.ai/artifact/[A-Za-z0-9]+", read())) for read in (_readme, _readme_en)]
+    assert len(links[0]) == 1 and links[0] == links[1]
+    assert "### Browser engine" in VALIDATION.read_text(encoding="utf-8")
+

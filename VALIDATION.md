@@ -152,6 +152,26 @@ reason; 15 sequences have more than one reason, so the column sums to 284.
 hypermutated memory/plasma B cells reach 90–96%. The FR3 motif assumes germline conservation,
 and hypermutation breaks that assumption.
 
+### Browser engine
+
+The browser app ([`web/abcheck-engine.js`](web/abcheck-engine.js)) is a JavaScript port of
+the Python package. [`scripts/js_parity.py`](scripts/js_parity.py) runs both on the same input
+and compares the JSON results field by field (numbers by value and by kind, so `7` and `7.0`
+differ):
+
+```bash
+python3 scripts/js_parity.py candidates.fasta     # the FASTA files made by oas_to_fasta.py
+```
+
+| Input | Sequences | Differences |
+|---|---|---|
+| Synthetic corpus + edge cases at pH 5.0 / 7.4 / 9.0 (`tests/test_js_parity.py`, every run) | 546 | 0 |
+| The 7 OAS datasets above (2026-11-25, commits 44f57b1 and 60ea8a2) | 7,000 | 0 |
+
+Neither engine has changed since 60ea8a2. That commit made GRAVY a sum of integer tenths:
+summing the floats gave -0.257 on Python 3.11 and -0.258 on 3.13 for the same sequence,
+because `sum()` became compensated in 3.12.
+
 ---
 
 ## Bugs found and fixed using real data
@@ -362,6 +382,7 @@ are flagged too. This is outside the design scope and is stated in the README an
 | FR3 motif → conserved Cys distance = 29 (before the cross-check) | 3,429 / 3,443 |
 | Bugs found and fixed using real data | 7 |
 | Fixes rejected once, then reversed after ground-truth comparison | 1 |
+| Browser engine vs. Python engine | 0 differences on 7,000 sequences |
 
 The design goal of this tool was **to state the reason rather than guess when it cannot do
 something.** 0 chain misclassifications across 7,000 sequences, and a Korean-language reason

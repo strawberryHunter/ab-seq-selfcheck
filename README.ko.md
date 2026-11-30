@@ -8,6 +8,11 @@
 
 **[English](README.md)** · 한국어
 
+**브라우저에서 바로 쓰기: [AbCheck](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)** — 설치 없음. 분석은 페이지 안에서 돌고 서열은
+어디로도 보내지 않는다. 같은 페이지가 이 저장소의 [`web/abcheck.html`](web/abcheck.html) 이다.
+
+![브라우저의 AbCheck: FASTA 로 붙여넣은 항체 8개가 VH+VL 짝으로, 체인마다 선별 결과와 함께 나온 화면](docs/img/app-list.png)
+
 ```bash
 python3 -m abcheck.cli 후보.fasta --html
 ```
@@ -126,36 +131,51 @@ python3 -m abcheck.cli data/synthetic/sequences.json --json > result.json
 
 ## 브라우저 앱
 
-`web/abcheck.html` 은 같은 분석을 파일 하나로 담은 페이지다. 브라우저로 열어 서열을 붙여넣거나
-파일을 끌어다 놓으면 된다. 페이지 안에 네트워크 호출이 없어서(테스트가 확인한다) 서열이 컴퓨터
-밖으로 나가지 않는다.
+[`web/abcheck.html`](web/abcheck.html) ([바로 쓰기](https://claude.ai/artifact/McxRAXBRBDdWuWX3RpRYXX)) 은 같은 분석을 파일 하나로 담은 페이지다.
+열어서 서열을 붙여넣거나 파일을 끌어다 놓으면 된다. 페이지 안에 네트워크 호출이 없어서(테스트가
+확인한다) 서열이 컴퓨터 밖으로 나가지 않는다.
 
-- **같은 엔진.** `web/abcheck-engine.js` 는 `abcheck/` 를 JavaScript 로 옮긴 것이다.
-  `scripts/js_parity.py` 가 합성 코퍼스와 경계 사례에서 두 엔진의 출력을 항목마다 비교하고,
-  하나라도 다르면 `tests/test_js_parity.py` 가 실패한다 (`node` 가 필요하고, 없으면 건너뛴다).
-- **엔진 바깥** (`web/app-lib.js`, `tests/test_web_app.py` 가 `node` 로 검사): 엑셀에서 복사한 행
-  붙여넣기, 파일 여러 개 한 번에, 브라우저에 저장하는 선별 규칙 세트(기본 세트는 엔진의 선별과
-  같은 결과이고, 세트는 글 한 줄로 동료에게 넘길 수 있다), 이름으로 찾은 VH·VL 짝을 항체 하나로
-  묶어 보기(분류는 체인별로 따로), 기준 후보 대비 CDR 비교(같은 잔기는 점으로 표시하며 정렬은
-  하지 않는다), CDR3 길이가 같고 몇 잔기만 다른 후보 묶음, 모티프 분포(항목 · 구간별 후보 수,
-  숫자를 누르면 그 후보만 표시), 후보 상세의 치환 시험(`N56Q` 를 적용해 같은 엔진 · 같은 규칙으로
-  다시 계산하고 원본과 나란히 보여 주며 목록에 추가할 수 있다. 번호는 입력한 서열의 순번이고
-  Kabat 번호가 아니다), 후보별 메모, pI × GRAVY 산점도, 고른 후보 한 장, 내보내기(엑셀용 표 ·
-  메일용 글 · FASTA · CSV · JSON. 고른 후보와 메모는 메일용 글 · 한 장 · 표에 함께 실린다).
-  기준 후보를 두면 같은 체인의 다른 후보가 기준과 다른 잔기를 도메인 전체에서 조각별로 보여 준다
-  (FR1 · CDR1 · … · FR4, 엔진의 CDR 경계에서 자름. 길이가 다른 조각은 이름만 적고 견주지 않으며
-  정렬은 하지 않는다). 그 줄은 한 장 · 메일용 글 · 표에도 실린다. 화면의 목록은 pH 만 바꿔 다시
-  계산할 수 있다(net charge 만 달라진다). 검출된 모티프를 한 줄에 하나씩 엑셀용으로 복사할 수
-  있다. JSON 결과에는 검토 내용(고른 후보 · 메모 · 기준, `review` 키. 입력 오류인 서열은 넣은 글을
-  여기에 그대로 남겨 파일을 다시 열 수 있게 한다. 표시도 입력 오류도 없으면 CLI 의 `--json`
-  출력과 같은 파일)이 실리고 다시 열면 그대로 돌아오므로, 검토를 동료나 다른 PC 로 넘길 수 있다.
-- **화면 틀.** 배치 값은 형제 도구 둘과 같은 값을 쓰고 같은 스크립트(`series-check.mjs`, 이 저장소
-  밖)로 잰다. 페이지에 들어 있는 주소는 그 두 도구로 가는 링크와 `VALIDATION.md` 링크뿐이며,
-  보는 사람이 눌렀을 때만 열린다.
-- **빌드.** `python3 web/build.py` 가 `web/app.html`, `web/app-lib.js`, 엔진, 글꼴을
-  `web/abcheck.html` 한 파일로 합친다. `python3 web/build.py --check` 는 커밋된 페이지가 낡았으면
-  실패하고, 테스트도 같은 검사를 한다.
-- 페이지의 버전별 변경과 업무 단계 수(전 → 후)는 [CHANGELOG.md](CHANGELOG.md) 에 있다.
+### 검토 한 번에 드는 단계
+
+| 업무 | 손으로 | 이 페이지에서 |
+|---|---|---|
+| 후보 서열 넣기 | 하나씩 | FASTA · 엑셀 행 붙여넣기, 또는 FASTA · CSV · TSV · JSON 파일 여러 개 한 번에 끌어다 놓기: 3번 |
+| liability 모티프를 CDR / framework 위치와 함께 찾기 | 서열마다 눈으로 | 자동. CDR 안은 밑줄, 체인마다 목록 |
+| 팀 기준으로 거르기 | 후보마다 확인 | 규칙 세트를 한 번 만들면(7번) 브라우저에 남아 모든 분석에 적용. 동료에게는 글 한 줄로 전달 |
+| 결과를 엑셀 · 메일로 | 옮겨 적기 | 1번: 엑셀용 표 · 메일용 글 · FASTA · CSV · JSON |
+| 모항체와 변이체 비교 | 두 서열을 나란히 읽기 | 3번: 기준 대비 치환 전부를 도메인 전체에서 조각별로 |
+| 회의용 한 장 | 표 만들기 | 항체마다 1번 + 2번. 항체 10개가 A4 한 쪽에 들어가고, 저장 전에 쪽수가 보인다 |
+
+단계 수는 실제 입력으로 업무를 처음부터 끝까지 해 보고 센 것이다. 버전마다 전 → 후 단계 수는
+[CHANGELOG.md](CHANGELOG.md) 에 있다.
+
+![CDR 비교: P1 을 기준으로, 기준과 같은 잔기는 점, CDR · framework 차이 수](docs/img/app-compare.png)
+
+![P1-v4 후보 상세: P1 대비 바뀐 잔기(FR1 I5A, CDR-H3 Y103A)와 둘을 나란히 비교](docs/img/app-drawer.png)
+
+![한 장: 고른 항체를 A4 한 쪽에, P1 대비 치환과 메모까지](docs/img/app-sheet.png)
+
+<img src="docs/img/app-phone.png" width="260" alt="휴대폰에서 본 목록, 다크 테마">
+
+### 만든 방식
+
+- **같은 엔진.** [`web/abcheck-engine.js`](web/abcheck-engine.js) 는 `abcheck/` 를 JavaScript 로
+  옮긴 것이다. [`scripts/js_parity.py`](scripts/js_parity.py) 가 두 엔진의 출력을 항목마다 비교한다.
+  `tests/test_js_parity.py` 는 합성 코퍼스와 경계 사례로 (`node` 필요), 검증에 쓴 OAS 7,000 서열로는
+  차이 0건 ([VALIDATION.md](VALIDATION.md#browser-engine)).
+- **엔진 바깥.** [`web/app-lib.js`](web/app-lib.js) 에 페이지 자체의 판단을 순수 함수로 두고
+  `tests/test_web_app.py` 가 `node` 로 검사한다: 붙여넣기 · 끌어다 놓기 읽기, 규칙 세트(기본 세트는
+  비교한 모든 분석에서 엔진의 선별과 같은 결과), 이름으로 찾는 VH · VL 짝(엔진이 VH · VL 로 판정한
+  정확히 두 체인), 기준 대비 비교(정렬하지 않음. 길이가 다른 조각은 이름만 적고 견주지 않음),
+  CDR3 가 몇 잔기만 다른 후보 묶음, 모티프 분포, 치환 시험(`N56Q` 를 같은 엔진 · 같은 규칙으로 다시
+  계산), 메모, 모든 내보내기. JSON 결과에는 검토 내용(고른 후보 · 메모 · 기준)이 실리고 다시 열면
+  그대로 돌아온다. 표시가 없으면 CLI 의 `--json` 출력과 같은 파일이다.
+- **하지 않는 것.** 종합 점수도, liability 개수 순위도 없다. 위험도는 색이 아니라 글자다. CDR 경계를
+  믿을 수 없는 후보는 '기준 해당 없음' 이 아니라 '판정 불가' 다.
+- **화면 틀.** 배치 값은 형제 도구 둘과 같은 값을 쓰고 이 저장소 밖의 스크립트 하나로 잰다. 페이지에
+  들어 있는 주소는 그 두 도구와 `VALIDATION.md` 링크뿐이며 눌렀을 때만 열린다.
+- **빌드.** `python3 web/build.py` 가 `web/app.html`, `web/app-lib.js`, 엔진, 글꼴을 `web/abcheck.html`
+  한 파일로 합친다. `--check` 는 커밋된 페이지가 낡았으면 실패하고, 테스트도 같은 검사를 한다.
 
 ---
 
@@ -475,6 +495,7 @@ web/
   build.py          위 셋과 글꼴을 abcheck.html 한 파일로 합친다
   abcheck.html      빌드 결과 — 브라우저로 여는 파일
 docs/manual/      사용 설명서 PDF 와 그걸 만드는 스크립트
+docs/img/         브라우저 앱 화면 (합성 서열)
 README.md         English README
 TUTORIAL.md       단계별 사용 안내
 VALIDATION.md     검증 기록 (공개 데이터 7,000 서열)
