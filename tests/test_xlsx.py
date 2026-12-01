@@ -88,6 +88,16 @@ def test_without_a_named_sequence_column_the_first_sheet_with_content_is_read(vh
     assert read_workbook(_book([("Sheet1", [])])) == ([], None)
 
 
+def test_a_title_block_above_the_table_does_not_hide_the_sheet(vh_vl):
+    """Round 52: most sheets in real workbooks start their table under a title block; such a
+    sheet was passed over for the cover sheet in front of it."""
+    vh, vl = vh_vl
+    data = _book([("안내", [["업체 A 후보 목록"]]),
+                  ("후보", [["후보 항체 서열 목록 (Lot 2611)"], ["작성일: 2026-11-28"], [],
+                           ["No.", "Clone ID", "VH", "VL"], ["1", "C-01", vh, vl]])])
+    assert read_workbook(data) == ([("C-01 VH", vh), ("C-01 VL", vl)], "후보")
+
+
 def test_cells_are_read_as_the_file_stores_them():
     """Shared strings with rich-text runs (the phonetic run left out), Excel's _xHHHH_ escape,
     numbers, TRUE / FALSE, a cached formula result, an error value; gaps keep their column and

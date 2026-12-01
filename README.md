@@ -87,7 +87,9 @@ any folder, run `python3 -m pip install .` once and then call `abcheck`.
 
 Input can be a pasted sequence, FASTA, an Excel workbook (`.xlsx`, read as it is: the first
 sheet whose header names a sequence or `VH`/`VL` column) or a CSV/TSV saved from Excel
-(`id`/`sequence` columns, or one antibody per row with `VH`/`VL` columns), or JSON; UTF-8, UTF-8 with BOM, UTF-16 and cp949 files are all read.
+(`id`/`sequence` columns, or one antibody per row with `VH`/`VL` columns; a title block above
+the header row is skipped, and names come from an `id` / `Clone` / `Antibody` / `Sample`
+column before a `No.` one), or JSON; UTF-8, UTF-8 with BOM, UTF-16 and cp949 files are all read.
 
 **1. One sequence, printed as a table**
 

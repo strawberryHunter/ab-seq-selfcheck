@@ -1541,7 +1541,14 @@
   var TABLE_SUFFIXES = { ".csv": ",", ".tsv": "\t" };
   var EXCEL_SUFFIXES = [".xlsx", ".xls"];
   var SEQUENCE_HEADERS = ["sequence", "seq", "aa", "aa_sequence", "amino_acid", "서열", "아미노산 서열"];
-  var ID_HEADERS = ["id", "name", "seq_id", "sequence_id", "이름", "후보", "번호"];
+  // ID_HEADERS / NUMBER_HEADERS, compared folded like VH_HEADERS; a serial-number column names
+  // the candidates only when a table has none of ID_HEADERS (see _id_column)
+  var ID_HEADERS = ["id", "name", "seqid", "sequenceid", "이름", "후보", "후보명", "clone", "cloneid",
+    "clonename", "antibody", "antibodyid", "antibodyname", "abid", "abname",
+    "candidate", "candidateid", "sample", "sampleid", "samplename", "클론", "클론명",
+    "항체", "항체명", "샘플", "샘플명"];
+  var NUMBER_HEADERS = ["번호", "순번", "no", "no.", "#"];
+  var HEADER_SEARCH_ROWS = 10;
   // VH_HEADERS / VL_HEADERS, compared after lower-casing and dropping spaces, '_' and '-'
   var VH_HEADERS = ["vh", "heavy", "heavychain", "heavysequence", "heavychainsequence", "vhsequence",
     "vhseq", "중쇄", "중쇄서열", "vh서열"];
@@ -1939,6 +1946,8 @@
     var rows = parsed.filter(function (r) {
       return r.some(function (c) { return pyStrip(c) !== ""; });
     });
+    // a title block above the table is not candidates: the table starts at its header row
+    rows = rows.slice(headerRow(rows) || 0);
     if (!rows.length) return [];
 
     var header = rows[0].map(function (c) { return pyStrip(c).toLowerCase(); });
@@ -1958,16 +1967,14 @@
     }
     if (vhCol !== null || vlCol !== null) return readPairedRows(rows, header, vhCol, vlCol);
     if (seqCol !== null) {
-      for (i = 0; i < header.length; i++) {
-        if (ID_HEADERS.indexOf(header[i]) >= 0) { idCol = i; break; }
-      }
+      idCol = idColumn(header);
       body = rows.slice(1);
     } else if (rows[0].length === 2) {
       // "name,sequense": a header naming its id column, with a sequence column name not in
       // SEQUENCE_HEADERS (see read_table); it used to become a candidate of its own, "name".
       var named = [];
       for (i = 0; i < 2; i++) {
-        if (ID_HEADERS.indexOf(header[i]) >= 0) named.push(i);
+        if (ID_HEADERS.indexOf(folded[i]) >= 0 || NUMBER_HEADERS.indexOf(folded[i]) >= 0) named.push(i);
       }
       if (named.length === 1) {
         idCol = named[0]; seqCol = 1 - idCol; body = rows.slice(1);
@@ -1996,11 +2003,28 @@
     return null;
   }
 
+  // _id_column: the first column named in ID_HEADERS, else the first serial-number column
+  function idColumn(header) {
+    var folded = header.map(function (h) {
+      return codePoints(h).filter(function (ch) { return " _-".indexOf(ch) < 0; }).join("");
+    });
+    var col = firstIn(folded, ID_HEADERS);
+    return col !== null ? col : firstIn(folded, NUMBER_HEADERS);
+  }
+
+  // _header_row: the first of the first HEADER_SEARCH_ROWS rows naming a sequence or VH / VL column
+  function headerRow(rows) {
+    for (var i = 0; i < Math.min(rows.length, HEADER_SEARCH_ROWS); i++) {
+      if (namesASequenceColumn(rows[i])) return i;
+    }
+    return null;
+  }
+
   // _read_paired_rows: one antibody per row -> "<name> VH" then "<name> VL"
   function readPairedRows(rows, header, vhCol, vlCol) {
     var chainCols = [[vhCol, "VH"], [vlCol, "VL"]].filter(function (c) { return c[0] !== null; });
     var used = chainCols.map(function (c) { return c[0]; });
-    var idCol = firstIn(header, ID_HEADERS);
+    var idCol = idColumn(header);
     if (idCol === null) {
       for (var i = 0; i < header.length; i++) if (used.indexOf(i) < 0) { idCol = i; break; }
     }
@@ -2399,7 +2423,7 @@
       return SEQUENCE_HEADERS.indexOf(h) >= 0 || VH_HEADERS.indexOf(f) >= 0 || VL_HEADERS.indexOf(f) >= 0;
     });
   }
-  // read_workbook: the first sheet whose first row names a sequence or VH / VL column, else
+  // read_workbook: the first sheet with a header row (headerRow), else
   // the first sheet with anything in it; [entries, its name when the book has several, else null]
   function readWorkbook(bytes) {
     var filled = [], pick, i;
@@ -2410,7 +2434,7 @@
     if (!filled.length) return [[], null];
     pick = filled[0];
     for (i = 0; i < filled.length; i++) {
-      if (namesASequenceColumn(filled[i][1][0])) { pick = filled[i]; break; }
+      if (headerRow(filled[i][1]) !== null) { pick = filled[i]; break; }
     }
     return [tableEntries(pick[1]), filled.length > 1 ? pick[0] : null];
   }

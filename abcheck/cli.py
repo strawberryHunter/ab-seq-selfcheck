@@ -30,7 +30,18 @@ FASTA_SUFFIXES = {".fasta", ".fa", ".faa", ".fas"}
 TABLE_SUFFIXES = {".csv": ",", ".tsv": "\t"}
 EXCEL_SUFFIXES = {".xlsx", ".xls"}
 SEQUENCE_HEADERS = {"sequence", "seq", "aa", "aa_sequence", "amino_acid", "서열", "아미노산 서열"}
-ID_HEADERS = {"id", "name", "seq_id", "sequence_id", "이름", "후보", "번호"}
+#: Column names that name each candidate, compared after lower-casing and dropping spaces,
+#: '_' and '-' ("Clone ID" -> "cloneid"). A serial-number column (NUMBER_HEADERS) names the
+#: candidates only when a table has no column of these: "No. | Clone ID | VH | VL" used to
+#: name its candidates "1 VH", "2 VH" ...
+ID_HEADERS = {"id", "name", "seqid", "sequenceid", "이름", "후보", "후보명", "clone", "cloneid",
+              "clonename", "antibody", "antibodyid", "antibodyname", "abid", "abname",
+              "candidate", "candidateid", "sample", "sampleid", "samplename", "클론", "클론명",
+              "항체", "항체명", "샘플", "샘플명"}
+NUMBER_HEADERS = {"번호", "순번", "no", "no.", "#"}
+#: How far down a table its header row is looked for, in non-empty rows: vendor workbooks put
+#: a title block (a title, a date line) of one to five rows above the table.
+HEADER_SEARCH_ROWS = 10
 #: Column names of a sheet with one antibody per row and its chains in two columns, compared
 #: after lower-casing and dropping spaces, '_' and '-' ("Heavy chain" -> "heavychain").
 VH_HEADERS = {"vh", "heavy", "heavychain", "heavysequence", "heavychainsequence", "vhsequence",
@@ -101,8 +112,10 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
 
     With a header row, the sequence column is found by name (sequence/seq/서열/...) and the
     id column likewise; without one, two columns are read as (id, sequence) and one column as
-    sequences only. Two columns whose first row names one of them as the id column (ID_HEADERS)
-    have a header all the same: the other column is the sequence, whatever it is called.
+    sequences only. Two columns whose first row names one of them as the id column (ID_HEADERS,
+    NUMBER_HEADERS) have a header all the same: the other column is the sequence, whatever it
+    is called. Rows above the first row naming a sequence or VH / VL column (within
+    HEADER_SEARCH_ROWS) are a title block, not candidates.
 
     A sheet with one antibody per row and VH / VL columns (VH_HEADERS / VL_HEADERS) gives two
     entries per row, "<name> VH" and "<name> VL"; an empty chain cell is a chain not given.
@@ -125,6 +138,9 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
 def table_entries(rows: list[list[str]]) -> list[tuple[str, str]]:
     """read_table's reading of a table already split into cells (an Excel sheet's too)."""
     rows = [r for r in rows if any(c.strip() for c in r)]
+    # A title block above the table (a title, a date line) used to be read as candidates of
+    # its own, and the table's sequences not at all: the table starts at its header row.
+    rows = rows[_header_row(rows) or 0:]
     if not rows:
         return []
 
@@ -141,12 +157,12 @@ def table_entries(rows: list[list[str]]) -> list[tuple[str, str]]:
     if vh_col is not None or vl_col is not None:
         return _read_paired_rows(rows, header, vh_col, vl_col)
     if seq_col is not None:
-        id_col = next((i for i, h in enumerate(header) if h in ID_HEADERS), None)
+        id_col = _id_column(header)
         body = rows[1:]
     elif len(rows[0]) == 2:
         # A first row naming its id column ("name,sequense") is a header whose sequence column
         # has a name not in SEQUENCE_HEADERS; it used to become a candidate of its own, "name".
-        named = [i for i, h in enumerate(header) if h in ID_HEADERS]
+        named = [i for i, f in enumerate(folded) if f in ID_HEADERS or f in NUMBER_HEADERS]
         if len(named) == 1:
             id_col = named[0]
             seq_col, body = 1 - id_col, rows[1:]
@@ -169,17 +185,35 @@ def table_entries(rows: list[list[str]]) -> list[tuple[str, str]]:
     return entries
 
 
+def _id_column(header: list[str]) -> int | None:
+    """The column that names each candidate: the first named in ID_HEADERS, else the first
+    serial-number column (NUMBER_HEADERS), else None. `header` is lower-cased and stripped."""
+    folded = ["".join(ch for ch in h if ch not in " _-") for h in header]
+    for names in (ID_HEADERS, NUMBER_HEADERS):
+        col = next((i for i, f in enumerate(folded) if f in names), None)
+        if col is not None:
+            return col
+    return None
+
+
+def _header_row(rows: list[list[str]]) -> int | None:
+    """Index of the first of the first HEADER_SEARCH_ROWS rows that names a sequence or VH / VL
+    column, else None. `rows` are the table's non-empty rows."""
+    return next((i for i, row in enumerate(rows[:HEADER_SEARCH_ROWS])
+                 if _names_a_sequence_column(row)), None)
+
+
 def _read_paired_rows(rows: list[list[str]], header: list[str],
                       vh_col: int | None, vl_col: int | None) -> list[tuple[str, str]]:
     """One antibody per row: "<name> VH" then "<name> VL" (see read_table).
 
-    The name is the id column (ID_HEADERS) or else the first column that is neither chain.
+    The name is the id column (_id_column) or else the first column that is neither chain.
     A row with a name but no chain at all gives one empty entry, so validation reports it
     instead of the row disappearing.
     """
     chain_cols = [(c, mark) for c, mark in ((vh_col, "VH"), (vl_col, "VL")) if c is not None]
     used = {c for c, _ in chain_cols}
-    id_col = next((i for i, h in enumerate(header) if h in ID_HEADERS), None)
+    id_col = _id_column(header)
     if id_col is None:
         id_col = next((i for i in range(len(header)) if i not in used), None)
 
@@ -230,9 +264,10 @@ def _names_a_sequence_column(row: list[str]) -> bool:
 def read_workbook(data: bytes) -> tuple[list[tuple[str, str]], str | None]:
     """The sequences of an .xlsx workbook, and the sheet's name when the book has several.
 
-    The sheet read is the first, in tab order, whose first row names a sequence or VH / VL
-    column, so a cover or notes sheet in front of the table is passed over; without such a
-    sheet, the first one with anything in it. Its rows are read like a CSV (table_entries).
+    The sheet read is the first, in tab order, with a row naming a sequence or VH / VL column
+    (a header row under a title block counts: _header_row), so a cover or notes sheet in front
+    of the table is passed over; without such a sheet, the first one with anything in it. Its
+    rows are read like a CSV (table_entries).
     """
     filled = []
     for name, rows in xlsx.read_sheets(data):
@@ -241,7 +276,7 @@ def read_workbook(data: bytes) -> tuple[list[tuple[str, str]], str | None]:
             filled.append((name, rows))
     if not filled:
         return [], None
-    name, rows = next(((n, r) for n, r in filled if _names_a_sequence_column(r[0])), filled[0])
+    name, rows = next(((n, r) for n, r in filled if _header_row(r) is not None), filled[0])
     return table_entries(rows), (name if len(filled) > 1 else None)
 
 

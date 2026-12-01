@@ -350,6 +350,14 @@ def read_input_cases() -> list[tuple[str, str | None]]:
         (f"﻿이름,아미노산\n가1,{vh}\n", "kor-typo.csv"),
         (f"id,name\n{vh},{vl}\n", "two-ids.csv"),
         (f"name,sequense\n", "header-only.csv"),
+        # a title block above the table; clone names over serial numbers (round 52)
+        (f"후보 목록 (Lot 2611)\n작성일: 2026-11-28,,,\n\nNo.,Clone ID,VH,VL,비고\n1,C-01,{vh},{vl},\n2,C-02,{vh},,x\n", "titled.csv"),
+        (f"Project X\n\nid\tsequence\nA1\t{vh}\n", "titled.tsv"),
+        ("".join(f"note {i}\n" for i in range(10)) + f"sequence\n{vh}\n", "deep-title.csv"),
+        (f"번호,이름,서열\n7,가-1,{vh}\n", "numbered.csv"),
+        (f"#\tSample name\tVH\tVL\n1\tS-1\t{vh}\t{vl}\n", "sample.tsv"),
+        (f"No.,X,VH,VL\n1,a,{vh},{vl}\n", "serial-only.csv"),
+        (f"No.,sequense\n1,{vh}\n", "serial-typo.csv"),
         (f'id,sequence\n"q,1","{vh}"\n"say ""hi""",{vl}\n"multi\nline",{vh}\n', "quoted.csv"),
         (f'id,sequence\nx,"{vh}"tail\n', "quote-tail.csv"),
         (f'id,sequence\nx,"{vh}', "unterminated.csv"),
@@ -523,6 +531,12 @@ def xlsx_cases() -> list[tuple[str, bytes]]:
                      f'<row r="2">{_inline("A2", "Ab-01")}{_inline("B2", vh)}{_inline("C2", vl)}<c r="D2"><v>3.5</v></c></row>'
                      f'<row r="4">{_inline("A4", "Ab-02")}{_inline("B4", vh)}<c r="C4" s="1"/><c r="D4" t="b"><v>1</v></c></row>'),
             ("메모", "<row>" + _inline("A1", "sequence") + "</row>")])),
+        # a cover sheet, then the table under a title block (round 52)
+        ("titled.xlsx", xlsx_book([
+            ("안내", "<row>" + _inline("A1", "업체 A 후보 목록") + "</row>"),
+            ("후보", f'<row r="1">{_inline("A1", "후보 항체 서열 목록")}</row><row r="2">{_inline("A2", "작성일: 2026-11-28")}</row>'
+                     f'<row r="4">{_inline("A4", "No.")}{_inline("B4", "Clone ID")}{_inline("C4", "VH")}{_inline("D4", "VL")}</row>'
+                     f'<row r="5"><c r="A5"><v>1</v></c>{_inline("B5", "C-01")}{_inline("C5", vh)}{_inline("D5", vl)}</row>')])),
         # no sheet names a sequence column: the first sheet with anything in it
         ("noheader.xlsx", xlsx_book([("빈", ""), ("A", f'<row>{_inline("A1", "Ab-1")}{_inline("B1", vh)}</row>'),
                                      ("B", f'<row>{_inline("A1", "x")}</row>')])),

@@ -1538,6 +1538,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       <section class="card guide"><h2>입력</h2><dl>
         <dt>붙여넣기</dt><dd>서열 하나 · FASTA 여러 개 · 엑셀 표(이름, 서열 두 열, 또는 항체 한 줄에 이름 · VH · VL 열 — 한 줄이 '이름 VH' · '이름 VL' 두 서열이 되어 한 항체로 묶임)</dd>
         <dt>파일</dt><dd>FASTA · CSV · TSV · 엑셀(.xlsx) · JSON 여러 개를 한 번에 끌어다 놓기. 엑셀은 서열 · VH · VL 열 이름이 있는 첫 시트를 읽음 (옛 .xls 는 .xlsx 로 저장 후)</dd>
+        <dt>표 머리글</dt><dd>서열 · VH · VL 열 이름이 있는 줄부터 표로 읽음 (위 10줄 안). 그 위 제목 · 작성일 줄은 건너뜀. 이름은 id · 이름 · Clone · 클론 · Antibody · 항체 · Sample 열, 없으면 번호 · No. 열</dd>
         <dt>번호 섞인 복사</dt><dd>위치 번호 · 끝의 * 가 섞인 서열은 오류 아래 버튼으로 한 번에 지움. 서열 중간의 * 는 지우지 않음</dd>
         <dt>자동 정리</dt><dd>공백 · 줄바꿈 · 소문자 · 정렬 갭(. -)</dd>
         <dt>서열 단위</dt><dd>VH 또는 VL 도메인 하나, 70–200 잔기. scFv · Fab 는 VH 와 VL 로 나눠서</dd>

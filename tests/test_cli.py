@@ -342,6 +342,43 @@ def test_two_columns_without_a_header_still_start_with_data(tmp_path, records):
     assert load_input(str(path))[0] == [("id", "name"), ("A1", records[0]["sequence"])]
 
 
+@pytest.mark.parametrize("title", ["후보 항체 서열 목록 (Lot 2611)\n작성일: 2026-11-28,,,\n\n", "Project X\n"])
+def test_title_block_above_the_table_is_not_read_as_candidates(tmp_path, records, title):
+    """Round 52: a vendor sheet's title and date line became candidates 'seq1', 'seq2', and the
+    table under them was read as one column of text: not one of its sequences was checked."""
+    vh, vl = records[0]["sequence"], records[2]["sequence"]
+    path = tmp_path / "titled.csv"
+    path.write_text(title + f"No.,Clone ID,VH,VL,비고\n1,C-01,{vh},{vl},\n2,C-02,{vh},,재확인\n", encoding="utf-8-sig")
+    assert load_input(str(path))[0] == [("C-01 VH", vh), ("C-01 VL", vl), ("C-02 VH", vh)]
+    path.write_text(title + f"id,sequence\nA1,{vh}\n", encoding="utf-8")
+    assert load_input(str(path))[0] == [("A1", vh)]
+
+
+def test_without_a_header_near_the_top_every_row_is_read_as_before(tmp_path, records):
+    seqs = [r["sequence"] for r in records[:3]]
+    path = tmp_path / "list.csv"
+    path.write_text("\n".join(seqs) + "\n", encoding="utf-8")
+    assert load_input(str(path))[0] == [(f"seq{i}", s) for i, s in enumerate(seqs, 1)]
+    path.write_text("".join(f"note {i}\n" for i in range(10)) + f"sequence\n{seqs[0]}\n", encoding="utf-8")
+    assert len(load_input(str(path))[0]) == 12      # not looked for past HEADER_SEARCH_ROWS rows
+
+
+@pytest.mark.parametrize("header,names", [
+    ("No.\tClone ID\tVH\tVL", ["C-01 VH", "C-01 VL"]),
+    ("번호\t클론\tVH\tVL", ["C-01 VH", "C-01 VL"]),
+    ("#\tSample name\tVH\tVL", ["C-01 VH", "C-01 VL"]),
+    ("No.\tX\tVH\tVL", ["1 VH", "1 VL"]),          # no name column: the serial number, as before
+])
+def test_candidates_are_named_by_the_clone_column_not_the_serial_number(tmp_path, records, header, names):
+    """Round 52: 'No. | Clone ID | VH | VL' named its candidates '1 VH', '2 VH' ..."""
+    vh, vl = records[0]["sequence"], records[2]["sequence"]
+    path = tmp_path / "pairs.tsv"
+    path.write_text(f"{header}\n1\tC-01\t{vh}\t{vl}\n", encoding="utf-8")
+    assert [e[0] for e in load_input(str(path))[0]] == names
+    path.write_text(f"번호\t이름\t서열\n7\t가-1\t{vh}\n", encoding="utf-8")
+    assert load_input(str(path))[0] == [("가-1", vh)]
+
+
 # --------------------------------------------------------------------------
 # One antibody per row with separate VH and VL columns (round 45)
 # --------------------------------------------------------------------------
