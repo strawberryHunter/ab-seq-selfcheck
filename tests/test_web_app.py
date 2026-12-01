@@ -1623,3 +1623,37 @@ def test_sidebar_says_what_its_menu_hides_below():
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
     assert 'class="snav-more" type="button" hidden' in html
     assert "ABUI.belowFold(" in html
+
+
+@needs_node
+def test_pasted_analyses_are_named_by_their_candidates_in_recent_lists():
+    """Round 47: four pasted analyses were listed as 붙여넣은 표 / FASTA / 서열 and a count only;
+    two sheets of the same size would have been two identical rows."""
+    out = _node("""
+      const L = ABUI.recentLabel;
+      console.log(JSON.stringify([
+        L({source: "붙여넣은 표", entries: [["Ab-01 VH", "Q"], ["Ab-01 VL", "D"], ["Ab-06 VL", "E"]]}),
+        L({source: "붙여넣은 FASTA", entries: [["mAb-11", "Q"]]}),
+        L({source: "붙여넣은 서열", entries: [["입력 서열", "QVQLVQSGAEVKKPGASVKV"]]}),
+        L({source: "붙여넣은 서열", entries: [["입력 서열", "QVQL"]]}),
+        L({source: "붙여넣은 표", entries: [["P1", "Q"], ["P1", "D"]]}),
+        L({source: "vendor_A.fasta", entries: [["x", "Q"]]}),
+        L({source: "예시 데이터", entries: [["SYN-VH-001", "Q"]]})]));""")
+    assert out == [
+        {"title": "Ab-01 VH – Ab-06 VL", "kind": "붙여넣은 표"},
+        {"title": "mAb-11", "kind": "붙여넣은 FASTA"},
+        {"title": "QVQLVQSGAEVK…", "kind": "붙여넣은 서열"},
+        {"title": "QVQL", "kind": "붙여넣은 서열"},
+        {"title": "P1", "kind": "붙여넣은 표"},
+        {"title": "vendor_A.fasta", "kind": ""},
+        {"title": "예시 데이터", "kind": ""},
+    ]
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert html.count("ABUI.recentLabel(") >= 2          # the sidebar and the 새 분석 list
+
+
+def test_hidden_elements_stay_hidden_when_the_file_is_opened_on_its_own():
+    """Round 47: web/abcheck.html opened directly showed the sidebar's fold line while it was hidden
+    (its display:flex beat the browser's [hidden] rule; only the viewer's skeleton hid it)."""
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert "[hidden] { display: none !important; }" in html

@@ -58,6 +58,10 @@ p { margin: 0; }
 .mono { font-family: var(--fm); }
 .muted { color: var(--muted); }
 .s13 { font-size: 13px; }
+/* the viewer's page skeleton has this rule; the file opened on its own did not, so a hidden
+   element with its own display (the sidebar's fold line) still showed (round 47) */
+[hidden] { display: none !important; }
+.rk { display: block; }
 .num { font-variant-numeric: tabular-nums; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ic { display: block; flex: none; }
@@ -1262,8 +1266,9 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     const list = recents();
     if (!list.length) return "";
     return `<section class="card"><div class="scroll"><table><thead><tr><th>최근 입력</th><th class="num wide-only">서열</th><th class="num wide-only">시각</th><th></th></tr></thead><tbody>` +
-      list.map((r, i) => `<tr><td>${esc(r.source)}<span class="s13 muted only-narrow">${r.count}건 · ${whenShort(new Date(r.at))}</span></td><td class="num wide-only">${r.count}</td><td class="nw num wide-only">${whenShort(new Date(r.at))}</td>
-        <td class="num nw"><button class="btn" type="button" data-load="${i}">불러오기</button> <button class="btn" type="button" data-forget="${i}" aria-label="${esc(r.source)} 삭제">삭제</button></td></tr>`).join("") +
+      list.map((r, i) => { const lab = ABUI.recentLabel(r);
+        return `<tr><td>${esc(lab.title)}${lab.kind ? `<span class="s13 muted rk wide-only">${esc(lab.kind)}</span>` : ""}<span class="s13 muted only-narrow">${lab.kind ? esc(lab.kind) + " · " : ""}${r.count}건 · ${whenShort(new Date(r.at))}</span></td><td class="num wide-only">${r.count}</td><td class="nw num wide-only">${whenShort(new Date(r.at))}</td>
+        <td class="num nw"><button class="btn" type="button" data-load="${i}" aria-label="${esc(lab.title)} 불러오기">불러오기</button> <button class="btn" type="button" data-forget="${i}" aria-label="${esc(lab.title)} 삭제">삭제</button></td></tr>`; }).join("") +
       `</tbody></table></div></section>`;
   }
   function viewNew() {
@@ -1578,7 +1583,8 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       <nav class="ngroup" aria-label="기준"><div class="slabel">기준</div>
         ${nav("rules", "선별 규칙", esc(rules().name))}${nav("validation", "검증 기록")}</nav>
       ${recent.length ? `<div class="ngroup" data-count="${recent.length}"><div class="slabel">최근 분석</div>${recent.map((r, i) =>
-        `<button class="nav rec" type="button" data-rec="${i}"><span>${esc(r.source)}</span><span class="sub num">${r.count}건 · ${whenShort(new Date(r.at))}</span></button>`).join("")}</div>` : ""}
+        { const lab = ABUI.recentLabel(r);
+          return `<button class="nav rec" type="button" data-rec="${i}" title="${esc(lab.kind ? lab.kind + " · " + lab.title : lab.title)}"><span>${esc(lab.title)}</span><span class="sub num">${lab.kind ? esc(lab.kind) + " · " : ""}${r.count}건 · ${whenShort(new Date(r.at))}</span></button>`; }).join("")}</div>` : ""}
       <button class="snav-more" type="button" hidden>${icon("down", 16)}<span></span></button>
       </div>
       <div class="sfoot"><p class="series"><span>시리즈</span>${SERIES.map(([name, url], i) => `<span>${url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<b>${name}</b>`}${i < SERIES.length - 1 ? " ·" : ""}</span>`).join("")}</p>

@@ -1307,6 +1307,24 @@
       .map(function (g) { return g.count ? g.label + " " + g.count + "건" : g.label; }).join(" · ");
   }
 
+  /**
+   * How a stored analysis is named in the recent lists: {title, kind}. A paste has no file name,
+   * so its title is the range of its candidates' names (first – last), or the start of the
+   * sequence for one unnamed sequence, and its kind (붙여넣은 표 / FASTA / 서열) goes beside it.
+   * Other sources (a file name, 예시 데이터) are their own title. Round 47: four pasted analyses
+   * were told apart only by their counts.
+   */
+  function recentLabel(r) {
+    var source = String(r.source || "");
+    if (source.indexOf("붙여넣은") !== 0 || !r.entries || !r.entries.length) return { title: source, kind: "" };
+    var first = r.entries[0], last = r.entries[r.entries.length - 1];
+    if (r.entries.length === 1 && first[0] === "입력 서열") {
+      var seq = String(first[1]);
+      return { title: seq.length > 12 ? seq.slice(0, 12) + "…" : seq, kind: source };
+    }
+    return { title: first[0] === last[0] ? first[0] : first[0] + " – " + last[0], kind: source };
+  }
+
   /* ---------- CDR 비교 ---------- */
   var CDR_NAMES = { H: ["CDR-H1", "CDR-H2", "CDR-H3"], L: ["CDR-L1", "CDR-L2", "CDR-L3"] };
   function cdrOf(r, name) { return r.cdrs.filter(function (c) { return c.name === name; })[0]; }
@@ -1563,6 +1581,6 @@
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
-    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold
+    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold, recentLabel: recentLabel
   };
 });
