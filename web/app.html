@@ -620,7 +620,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
   }
   const pad = (n) => String(n).padStart(2, "0");
   /** abcheck[-kind][-input]-YYYYMMDD-HHMM.ext: two panels saved in one minute no longer share a name. */
-  const fileName = (kind, ext) => ["abcheck", kind, ABUI.sourceTag(state.isExample ? "" : state.source), stamp()].filter(Boolean).join("-") + "." + ext;
+  const fileName = (kind, ext) => ["abcheck", kind, ABUI.inputTag(state.isExample ? "" : state.source, state.entries), stamp()].filter(Boolean).join("-") + "." + ext;
   const stamp = () => { const d = state.at || new Date(); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()); };
   const when = (d) => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}` : "";
   const whenShort = (d) => d ? `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}` : "";
@@ -658,7 +658,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
   const saveRules = () => store.set(K.rules, state.rules);
   const retriage = () => { if (state.payload) { state.rows = ABUI.buildRows(state.payload, rules()); state.pairs = ABUI.pairMap(state.rows); } };
   // the input as the hero card names it, carried to the sheet, its title and the mail text (round 42)
-  const meta = () => ({ source: state.isExample ? "예시 데이터" : state.source, ruleName: rules().name, when: when(state.at), pairs: state.pairs, picked: state.picked, notes: state.notes, refs: ABUI.refNotes(state.rows, state.ref), all: state.rows });
+  const meta = () => ({ source: state.isExample ? "예시 데이터" : ABUI.inputLabel(state.source, state.entries), ruleName: rules().name, when: when(state.at), pairs: state.pairs, picked: state.picked, notes: state.notes, refs: ABUI.refNotes(state.rows, state.ref), all: state.rows });
 
   /* ---------- analysis ---------- */
   function setBusy(msg) { $("busy").innerHTML = msg ? `<div class="busy" role="status"><div>${esc(msg)}</div></div>` : ""; }
@@ -881,7 +881,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       <div style="min-width:0"><span class="badge">${s.badge}</span>
         <h2>${esc(s.title)}</h2>
         <p class="why" title="${esc(s.why)}">${esc(s.why)}</p>
-        <div class="meta"><a class="chip" href="#rules">규칙 ${esc(rules().name)}</a>${state.fileRules && !ABUI.sameRules(state.fileRules, rules()) ? `<button class="chip" type="button" id="hero-file-rules" title="파일을 저장할 때 쓴 규칙 · ${esc(state.fileRules.name)}">파일의 규칙 적용</button>` : ""}<span>후보 ${t.all}</span><span>·</span><span>${esc(state.source)}</span><span>·</span><span class="num">${whenShort(state.at)}</span>
+        <div class="meta"><a class="chip" href="#rules">규칙 ${esc(rules().name)}</a>${state.fileRules && !ABUI.sameRules(state.fileRules, rules()) ? `<button class="chip" type="button" id="hero-file-rules" title="파일을 저장할 때 쓴 규칙 · ${esc(state.fileRules.name)}">파일의 규칙 적용</button>` : ""}<span>후보 ${t.all}</span><span>·</span><span>${esc(ABUI.inputLabel(state.source, state.entries))}</span><span>·</span><span class="num">${whenShort(state.at)}</span>
           ${state.isExample ? `<span class="chip">예시 데이터</span><button class="chip" type="button" id="hero-clear">비우기</button>` : ""}${unkept() ? `<span class="chip" title="브라우저에 남지 않음 · 새로 고치면 사라짐">저장 안 됨</span>` : ""}</div></div>
       <a class="btn primary big" href="#${s.btn[1]}">${s.btn[0]} ${icon("arrow")}</a>
       ${nav}</section>`;

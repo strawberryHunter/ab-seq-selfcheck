@@ -1657,3 +1657,20 @@ def test_hidden_elements_stay_hidden_when_the_file_is_opened_on_its_own():
     (its display:flex beat the browser's [hidden] rule; only the viewer's skeleton hid it)."""
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
     assert "[hidden] { display: none !important; }" in html
+
+
+@needs_node
+def test_outputs_of_a_paste_carry_its_candidates_not_just_the_kind():
+    """Round 48: two pasted panels gave sheets, mails and saved files that all said 붙여넣은 표
+    (files only told apart by the minute they were saved)."""
+    out = _node("""
+      const A = [["Ab-01 VH", "Q"], ["Ab-06 VL", "D"]], one = [["입력 서열", "QVQLVQSGAEVKKPG"]];
+      console.log(JSON.stringify({
+        label: [ABUI.inputLabel("붙여넣은 표", A), ABUI.inputLabel("붙여넣은 서열", one), ABUI.inputLabel("FASTA (vendor_A.fasta)", A)],
+        tag: [ABUI.inputTag("붙여넣은 표", A), ABUI.inputTag("붙여넣은 서열", one), ABUI.inputTag("FASTA (vendor_A.fasta)", A),
+              ABUI.inputTag("붙여넣은 FASTA", [["a/b:c", "Q"]]), ABUI.inputTag("", A)]}));""")
+    assert out["label"] == ["붙여넣은 표 · Ab-01 VH – Ab-06 VL", "붙여넣은 서열 · QVQLVQSGAEVK…", "FASTA (vendor_A.fasta)"]
+    assert out["tag"] == ["Ab-01_VH~Ab-06_VL", "", "vendor_A", "a_b_c", ""]
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert "ABUI.inputTag(state.isExample ? \"\" : state.source, state.entries)" in html
+    assert html.count("ABUI.inputLabel(state.source, state.entries)") == 2      # hero card and meta()

@@ -1325,6 +1325,24 @@
     return { title: first[0] === last[0] ? first[0] : first[0] + " – " + last[0], kind: source };
   }
 
+  /** The input as outputs name it (sheet header and title, mail's first line, hero card): a paste
+      gets its candidates after its kind ("붙여넣은 표 · Ab-01 VH – Ab-06 VL"); others are unchanged. */
+  function inputLabel(source, entries) {
+    var lab = recentLabel({ source: source, entries: entries });
+    return lab.kind ? lab.kind + " · " + lab.title : lab.title;
+  }
+
+  /** The input's part of a saved file's name: sourceTag for files; for a paste the first and last
+      candidate names ("Ab-01_VH~Ab-06_VL"), nothing for one unnamed sequence. Round 48. */
+  function inputTag(source, entries) {
+    var tag = sourceTag(source);
+    if (tag || String(source || "").indexOf("붙여넣은") !== 0 || !entries || !entries.length) return tag;
+    var clean = function (s) { return String(s).replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "").slice(0, 30); };
+    var first = entries[0][0], last = entries[entries.length - 1][0];
+    if (entries.length === 1 && first === "입력 서열") return "";
+    return clean(first) + (last !== first ? "~" + clean(last) : "");
+  }
+
   /* ---------- CDR 비교 ---------- */
   var CDR_NAMES = { H: ["CDR-H1", "CDR-H2", "CDR-H3"], L: ["CDR-L1", "CDR-L2", "CDR-L3"] };
   function cdrOf(r, name) { return r.cdrs.filter(function (c) { return c.name === name; })[0]; }
@@ -1581,6 +1599,6 @@
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
-    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold, recentLabel: recentLabel
+    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold, recentLabel: recentLabel, inputLabel: inputLabel, inputTag: inputTag
   };
 });
