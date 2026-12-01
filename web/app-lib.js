@@ -684,7 +684,7 @@
   function sourceTag(source) {
     var s = String(source || "").replace(/ \+ 변이체$/, "");
     var many = / 외 (\d+)개$/.exec(s), one = /^[^(]*\((.+)\)$/.exec(s);
-    var file = many ? s.slice(0, many.index) : one ? one[1] : "";
+    var file = (many ? s.slice(0, many.index) : one ? one[1] : "").replace(/ · 시트 .*$/, "");   // 엑셀 파일 (x.xlsx · 시트 후보)
     var stem = file.replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "").replace(/\s*\(\d+\)$/, "")   // a browser's " (1)"
       .replace(/^abcheck(-onepage)?(-|$)/, "").replace(/(^|-)\d{8}-\d{4}$/, "")                  // a file saved here
       .replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "").slice(0, 40);

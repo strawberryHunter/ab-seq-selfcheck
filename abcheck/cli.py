@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, xlsx
 from ._streams import configure_streams
 from .properties import DEFAULT_PH
 from .render import as_html, as_json, as_text
@@ -119,6 +119,12 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
             f"표 파일의 {reader.line_num}번째 줄 근처에서 형식이 깨져 있다. "
             "따옴표(\")가 짝이 맞는지, 한 칸 안에 줄바꿈이 들어가지 않았는지 확인하라."
         ) from None
+    return table_entries(rows)
+
+
+def table_entries(rows: list[list[str]]) -> list[tuple[str, str]]:
+    """read_table's reading of a table already split into cells (an Excel sheet's too)."""
+    rows = [r for r in rows if any(c.strip() for c in r)]
     if not rows:
         return []
 
@@ -210,6 +216,35 @@ def _read_text(path: Path) -> str:
     )
 
 
+XLS_ERROR = ("옛 엑셀 형식(.xls)은 읽지 않는다. 엑셀에서 '파일 → 다른 이름으로 저장' 으로 "
+             ".xlsx 나 'CSV UTF-8' 로 저장한 뒤 넣어라.")
+
+
+def _names_a_sequence_column(row: list[str]) -> bool:
+    header = [c.strip().lower() for c in row]
+    folded = ["".join(ch for ch in h if ch not in " _-") for h in header]
+    return (any(h in SEQUENCE_HEADERS for h in header)
+            or any(f in VH_HEADERS or f in VL_HEADERS for f in folded))
+
+
+def read_workbook(data: bytes) -> tuple[list[tuple[str, str]], str | None]:
+    """The sequences of an .xlsx workbook, and the sheet's name when the book has several.
+
+    The sheet read is the first, in tab order, whose first row names a sequence or VH / VL
+    column, so a cover or notes sheet in front of the table is passed over; without such a
+    sheet, the first one with anything in it. Its rows are read like a CSV (table_entries).
+    """
+    filled = []
+    for name, rows in xlsx.read_sheets(data):
+        rows = [r for r in rows if any(c.strip() for c in r)]
+        if rows:
+            filled.append((name, rows))
+    if not filled:
+        return [], None
+    name, rows = next(((n, r) for n, r in filled if _names_a_sequence_column(r[0])), filled[0])
+    return table_entries(rows), (name if len(filled) > 1 else None)
+
+
 def load_input(raw: str) -> tuple[list[tuple[str, str]], str]:
     """Convert the input into a list of (id, sequence) plus a description of the input type."""
     path = Path(raw)
@@ -220,12 +255,11 @@ def load_input(raw: str) -> tuple[list[tuple[str, str]], str]:
 
     if looks_like_path and path.exists():
         suffix = path.suffix.lower()
-        if suffix in EXCEL_SUFFIXES:
-            raise ValueError(
-                "엑셀 파일(.xlsx)은 바로 읽지 않는다. 엑셀에서 '파일 → 다른 이름으로 저장 → "
-                "CSV UTF-8' 로 저장한 뒤 그 .csv 파일을 넣어라. 첫 줄에 'id,sequence' 처럼 "
-                "열 이름이 있으면 된다."
-            )
+        if suffix == ".xls":
+            raise ValueError(XLS_ERROR)
+        if suffix == ".xlsx":
+            entries, sheet = read_workbook(path.read_bytes())
+            return entries, f"엑셀 파일 ({path}{' · 시트 ' + sheet if sheet else ''})"
         text = _read_text(path)
         if suffix in TABLE_SUFFIXES:
             return read_table(text, TABLE_SUFFIXES[suffix]), f"표 파일 ({path})"

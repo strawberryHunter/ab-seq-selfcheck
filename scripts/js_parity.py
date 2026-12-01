@@ -16,7 +16,9 @@ Needs only the standard library and a `node` executable (any version from 12 on)
 
 from __future__ import annotations
 
+import base64
 import csv
+import io
 import json
 import random
 import re
@@ -24,12 +26,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
+import zlib
+from xml.sax.saxutils import escape, quoteattr
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from abcheck import cli  # noqa: E402
+from abcheck import cli, xlsx  # noqa: E402
 from abcheck.annotate import annotate  # noqa: E402
 from abcheck.render import as_json  # noqa: E402
 from abcheck.report import build_many  # noqa: E402
@@ -55,6 +60,15 @@ process.stdin.on("end", () => {
       if (req.op === "readInput") {
         const r = A.readInput(req.text, req.filename);
         return { ok: true, entries: r[0], source: r[1] };
+      }
+      if (req.op === "xlsx") {
+        const r = A.readXlsx(new Uint8Array(Buffer.from(req.b64, "base64")), req.filename);
+        return { ok: true, entries: r[0], source: r[1] };
+      }
+      if (req.op === "sheets") return { ok: true, sheets: A._xlsx.readSheets(new Uint8Array(Buffer.from(req.b64, "base64"))) };
+      if (req.op === "inflate") {
+        const out = A._xlsx.inflateRaw(new Uint8Array(Buffer.from(req.b64, "base64")), req.size);
+        return { ok: true, b64: Buffer.from(out).toString("base64") };
       }
       if (req.op === "round") return { ok: true, values: req.values.map((v) => A._py.floatRepr(A._py.round(v[0], v[1]))) };
       if (req.op === "repr") return { ok: true, values: req.values.map((v) => A._py.floatRepr(v)) };
@@ -327,6 +341,9 @@ def read_input_cases() -> list[tuple[str, str | None]]:
         (f"VH,VL\n{vh},{vl}\n", "vhvl.csv"),
         (f"Heavy-Chain,Light_Chain\n{vh},{vl}\n", "fold.csv"),
         (f"id,sequence,Vκ\nx,{vh},{vl}\n", "mixed.csv"),
+        # an Excel name with text in it is read as a workbook (a damaged one); .xls is refused
+        (f"id,sequence\nx,{vh}\n", "book.xlsx"),
+        ("", "old.xls"),
         # a header whose sequence column has an unknown name (round 49)
         (f"name,sequense\nA1,{vh}\nA2,{vl}\n", "typo.csv"),
         (f"Seqs\tID\n{vh}\tX\n", "typo2.tsv"),
@@ -412,6 +429,203 @@ def read_input_diffs(cases: list[tuple[str, str | None]]) -> list[str]:
 
 
 # --------------------------------------------------------------------------
+# Excel workbooks (.xlsx): abcheck/xlsx.py + cli.read_workbook against ABCHECK.readXlsx
+# --------------------------------------------------------------------------
+
+_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+_RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+
+def xlsx_book(sheets: list[tuple[str, str]], shared: list[str] | None = None, *,
+              compression: int = zipfile.ZIP_DEFLATED, level: int | None = None,
+              absolute: bool = False, crlf: bool = False, prefix: str = "",
+              extra: dict[str, str | bytes] | None = None, drop: tuple[str, ...] = ()) -> bytes:
+    """A workbook written the way Excel lays one out. `sheets` are (name, <sheetData> body);
+    `shared` the shared strings (raw <si> bodies); `prefix` writes every element as `x:name`."""
+    px = f"{prefix}:" if prefix else ""
+    ns = f'xmlns{":" + prefix if prefix else ""}="{_MAIN}" xmlns:r="{_RELS}"'
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    book = (head + f"<{px}workbook {ns}><{px}sheets>"
+            + "".join(f"<{px}sheet name={quoteattr(n)} sheetId=\"{i + 1}\" r:id=\"rId{i + 1}\"/>"
+                      for i, (n, _) in enumerate(sheets))
+            + f"</{px}sheets></{px}workbook>")
+    base = "/xl/" if absolute else ""
+    rels = [f'<Relationship Id="rId{i + 1}" Type="{_RELS}/worksheet" Target="{base}worksheets/sheet{i + 1}.xml"/>'
+            for i in range(len(sheets))]
+    parts: dict[str, str | bytes] = {
+        "[Content_Types].xml": head + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+        "xl/workbook.xml": book,
+    }
+    if shared is not None:
+        rels.append(f'<Relationship Id="rIdS" Type="{_RELS}/sharedStrings" Target="{base}sharedStrings.xml"/>')
+        parts["xl/sharedStrings.xml"] = (head + f'<{px}sst {ns} count="{len(shared)}">'
+                                         + "".join(f"<{px}si>{s}</{px}si>" for s in shared) + f"</{px}sst>")
+    parts["xl/_rels/workbook.xml.rels"] = head + f'<Relationships xmlns="{_PKG}">' + "".join(rels) + "</Relationships>"
+    for i, (_, body) in enumerate(sheets):
+        parts[f"xl/worksheets/sheet{i + 1}.xml"] = (head + f"<{px}worksheet {ns}><{px}sheetData>" + body
+                                                   + f"</{px}sheetData></{px}worksheet>")
+    parts.update(extra or {})
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=compression, compresslevel=level) as zf:
+        for name, data in parts.items():
+            if name in drop:
+                continue
+            if isinstance(data, str):
+                data = data.replace("\n", "\r\n") if crlf else data
+                data = data.encode("utf-8")
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def _s(*cells: tuple[str, int]) -> str:
+    """Shared-string cells of one row: (column letter + row, shared index)."""
+    return "".join(f'<c r="{ref}" t="s"><v>{i}</v></c>' for ref, i in cells)
+
+
+def _inline(ref: str, text: str) -> str:
+    return f'<c r="{ref}" t="inlineStr"><is><t>{escape(text)}</t></is></c>'
+
+
+def _patch_size(data: bytes, name: str, size: int) -> bytes:
+    """Set the unpacked size the central directory gives for `name` (a 'too big' part)."""
+    b = bytearray(data)
+    at = b.find(b"PK\x01\x02")
+    while at >= 0:
+        n = int.from_bytes(b[at + 28:at + 30], "little")
+        if b[at + 46:at + 46 + n] == name.encode():
+            b[at + 24:at + 28] = size.to_bytes(4, "little")
+        at = b.find(b"PK\x01\x02", at + 46)
+    return bytes(b)
+
+
+def xlsx_cases() -> list[tuple[str, bytes]]:
+    """Workbooks for the comparison: the shapes Excel and other tools write, and broken ones."""
+    seqs = corpus_entries()[:40]
+    vh = next(s for i, s in seqs if "VH" in i)
+    vl = next(s for i, s in seqs if "VL" in i)
+    plain_shared = [f"<t>{s}</t>" for s in ("id", "sequence", "A1", "A2", vh, vl)]
+    plain = [("Sheet1", f'<row r="1">{_s(("A1", 0), ("B1", 1))}</row>'
+                        f'<row r="2">{_s(("A2", 2), ("B2", 4))}</row><row r="3">{_s(("A3", 3), ("B3", 5))}</row>')]
+    cases = [
+        ("plain.xlsx", xlsx_book(plain, plain_shared)),
+        ("stored.xlsx", xlsx_book(plain, plain_shared, compression=zipfile.ZIP_STORED)),
+        ("fast.xlsx", xlsx_book(plain, plain_shared, level=1)),
+        ("best.xlsx", xlsx_book(plain, plain_shared, level=9)),
+        ("absolute.xlsx", xlsx_book(plain, plain_shared, absolute=True)),
+        ("prefixed.xlsx", xlsx_book(plain, plain_shared, prefix="x")),
+        ("crlf.xlsx", xlsx_book([("S", f'<row>{_inline("A1", "이름")}{_inline("B1", "서열")}</row>'
+                                     f'<row>{_inline("A2", "줄" + chr(10) + "바꿈")}{_inline("B2", vh)}</row>')], crlf=True)),
+        # a cover sheet in front; the table one antibody per row with VH / VL columns
+        ("cover.xlsx", xlsx_book([
+            ("표지", "<row>" + _inline("A1", "업체 A · 후보 목록") + "</row>"),
+            ("후보", f'<row r="1">{_inline("A1", "Antibody")}{_inline("B1", "VH")}{_inline("C1", "VL")}{_inline("D1", "비고")}</row>'
+                     f'<row r="2">{_inline("A2", "Ab-01")}{_inline("B2", vh)}{_inline("C2", vl)}<c r="D2"><v>3.5</v></c></row>'
+                     f'<row r="4">{_inline("A4", "Ab-02")}{_inline("B4", vh)}<c r="C4" s="1"/><c r="D4" t="b"><v>1</v></c></row>'),
+            ("메모", "<row>" + _inline("A1", "sequence") + "</row>")])),
+        # no sheet names a sequence column: the first sheet with anything in it
+        ("noheader.xlsx", xlsx_book([("빈", ""), ("A", f'<row>{_inline("A1", "Ab-1")}{_inline("B1", vh)}</row>'),
+                                     ("B", f'<row>{_inline("A1", "x")}</row>')])),
+        # typo'd header (round 49 rule), a number, formula text, an error value, cells with no r
+        ("kinds.xlsx", xlsx_book([("S", f'<row>{_inline("A1", "name")}{_inline("B1", "sequense")}</row>'
+                                        f'<row><c r="A2"><v>7</v></c><c r="B2" t="str"><f>C2</f><v>{vh}</v></c></row>'
+                                        f'<row><c t="e"><v>#N/A</v></c><c t="inlineStr"><is><t>{vl}</t></is></c></row>')])),
+        # an empty column between name and sequence; trailing styled cells are not columns
+        ("gaps.xlsx", xlsx_book([("S", f'<row>{_inline("A1", "id")}{_inline("C1", "sequence")}<c r="F1" s="2"/></row>'
+                                       f'<row>{_inline("A2", "G-1")}{_inline("C2", vh)}<c r="E2" s="2"><v></v></c></row>')])),
+        # three columns with no header a reader knows: refused as for a CSV
+        ("three.xlsx", xlsx_book([("S", f'<row>{_inline("A1", "a")}{_inline("B1", "b")}{_inline("C1", "c")}</row>')])),
+        # rich text runs with a phonetic run, Excel's _xHHHH_, entities, character references, CDATA
+        ("rich.xlsx", xlsx_book([("S", f'<row>{_s(("A1", 0), ("B1", 1))}</row><row>{_s(("A2", 2), ("B2", 3))}</row>')],
+                                ["<t>id</t>", '<r><rPr><b/></rPr><t xml:space="preserve">seq</t></r><r><t>uence</t></r><rPh sb="0" eb="1"><t>ム</t></rPh>',
+                                 "<t>a&amp;b &#x41;&#66; &lt;x&gt; _x000D_ _x005F_x0041_</t>",
+                                 f"<t><![CDATA[{vh[:20]}]]>{vh[20:]}</t>"])),
+        ("big.xlsx", xlsx_book([("후보", '<row r="1">' + _inline("A1", "이름") + _inline("B1", "서열") + "</row>"
+                                 + "".join(f'<row r="{i + 2}">{_inline(f"A{i + 2}", sid)}{_inline(f"B{i + 2}", seq)}</row>'
+                                           for i, (sid, seq) in enumerate(seqs)))])),
+        ("empty.xlsx", xlsx_book([("Sheet1", "")])),
+        ("onlyblank.xlsx", xlsx_book([("Sheet1", f'<row>{_inline("A1", "  ")}</row>')])),
+        # damaged or refused
+        ("notzip.xlsx", b"PK\x03\x04 not really a zip"),
+        ("nobook.xlsx", xlsx_book(plain, plain_shared, drop=("xl/workbook.xml",))),
+        ("nosheet.xlsx", xlsx_book(plain, plain_shared, drop=("xl/worksheets/sheet1.xml",))),
+        ("doctype.xlsx", xlsx_book([("S", "")], extra={"xl/worksheets/sheet1.xml":
+            '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><worksheet><sheetData/></worksheet>'})),
+        ("badindex.xlsx", xlsx_book([("S", f'<row>{_s(("A1", 9))}</row>')], ["<t>x</t>"])),
+        ("negindex.xlsx", xlsx_book([("S", '<row><c r="A1" t="s"><v>-1</v></c></row>')], ["<t>x</t>"])),
+        ("entity.xlsx", xlsx_book([("S", '<row><c r="A1" t="inlineStr"><is><t>&nbsp;</t></is></c></row>')])),
+        ("mismatch.xlsx", xlsx_book([("S", '<row><c r="A1"><v>1</v></row></c>')])),
+        ("wide.xlsx", xlsx_book([("S", '<row><c r="XFE1"><v>1</v></c></row>')])),
+        ("toobig.xlsx", _patch_size(xlsx_book(plain, plain_shared, compression=zipfile.ZIP_STORED),
+                                    "xl/worksheets/sheet1.xml", 60_000_000)),
+    ]
+    stored = bytearray(xlsx_book(plain, plain_shared, compression=zipfile.ZIP_STORED))
+    at = stored.find(b"<sheetData>")
+    stored[at + 1] ^= 0x20                         # one letter changed: the CRC no longer matches
+    cases.append(("crc.xlsx", bytes(stored)))
+    return cases
+
+
+def py_xlsx(data: bytes, filename: str) -> dict:
+    """What abcheck.cli.load_input returns for these bytes saved as `filename`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / filename
+        path.write_bytes(data)
+        try:
+            entries, source = cli.load_input(str(path))
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "entries": [list(e) for e in entries], "source": source.replace(str(path), filename)}
+
+
+def py_sheets(data: bytes) -> dict:
+    try:
+        return {"ok": True, "sheets": [[n, rows] for n, rows in xlsx.read_sheets(data)]}
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def inflate_cases(n: int = 160, seed: int = 5) -> list[bytes]:
+    """Raw deflate streams of every zlib strategy and level, over text-like and random data."""
+    rng = random.Random(seed)
+    strategies = [zlib.Z_DEFAULT_STRATEGY, zlib.Z_FILTERED, zlib.Z_HUFFMAN_ONLY, zlib.Z_RLE, zlib.Z_FIXED]
+    alphabet = "ACDEFGHIKLMNPQRSTVWY<>/=\" \n"
+    out = []
+    for i in range(n):
+        size = rng.choice([0, 1, 2, 17, 300, 5000, 70000])
+        if i % 3 == 0:
+            data = bytes(rng.getrandbits(8) for _ in range(size))
+        else:
+            data = "".join(rng.choice(alphabet) for _ in range(size)).encode()
+        out.append(data)
+    streams = []
+    for i, data in enumerate(out):
+        c = zlib.compressobj(rng.randint(0, 9), zlib.DEFLATED, -15, rng.randint(1, 9), strategies[i % len(strategies)])
+        streams.append((data, c.compress(data) + c.flush()))
+    return streams
+
+
+def xlsx_diffs() -> tuple[int, int, list[str]]:
+    cases = xlsx_cases()
+    streams = inflate_cases()
+    reqs = []
+    for name, data in cases:
+        b64 = base64.b64encode(data).decode("ascii")
+        reqs += [{"op": "xlsx", "b64": b64, "filename": name}, {"op": "sheets", "b64": b64}]
+    reqs += [{"op": "inflate", "b64": base64.b64encode(z).decode("ascii"), "size": len(d)} for d, z in streams]
+    answers = run_node(reqs)
+    diffs = []
+    for i, (name, data) in enumerate(cases):
+        for py, js, what in ((py_xlsx(data, name), answers[2 * i], "readXlsx"), (py_sheets(data), answers[2 * i + 1], "readSheets")):
+            if py != js:
+                diffs.append(f"[{what} {name}] python={str(py)[:300]} js={str(js)[:300]}")
+    for (data, _), js in zip(streams, answers[2 * len(cases):]):
+        if not js.get("ok") or base64.b64decode(js["b64"]) != data:
+            diffs.append(f"[inflate {len(data)} bytes] js={str(js)[:200]}")
+    return len(cases), len(streams), diffs
+
+
+# --------------------------------------------------------------------------
 # Number helpers
 # --------------------------------------------------------------------------
 
@@ -491,6 +705,10 @@ def main(argv: list[str]) -> int:
     ri_cases = read_input_cases() + fuzz_read_input_cases()
     diffs = read_input_diffs(ri_cases)
     print(f"readInput: {len(ri_cases)} inputs, {len(diffs)} differences")
+    total_diffs += diffs
+
+    n_books, n_streams, diffs = xlsx_diffs()
+    print(f"xlsx: {n_books} workbooks, {n_streams} deflate streams, {len(diffs)} differences")
     total_diffs += diffs
 
     n, diffs = analyze_cases(standard_cases())

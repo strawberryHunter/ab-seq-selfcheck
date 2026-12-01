@@ -752,13 +752,19 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     const files = Array.from(fileList || []);
     if (!files.length) return;
     state.error = null; state.rejected = null;
-    const xlsx = files.find((f) => /\.xlsx?$/i.test(f.name));
-    if (xlsx) return fail(`${xlsx.name}: 엑셀 파일은 바로 읽지 않음`, "엑셀에서 'CSV UTF-8' 로 저장한 파일 열기");
+    const xls = files.find((f) => /\.xls$/i.test(f.name));
+    if (xls) return fail(`${xls.name}: 옛 엑셀 형식(.xls)은 읽지 않음`, "엑셀에서 .xlsx 나 'CSV UTF-8' 로 저장해 열기");
     Promise.all(files.map((f) => f.arrayBuffer().then((buf) => ({ name: f.name, buf })))).then((loaded) => {
       const parts = [];
       let text = "", lost = 0;
       for (const f of loaded) {
         try {
+          // a workbook is read from its bytes: the first sheet naming a sequence or VH / VL column
+          if (/\.xlsx$/i.test(f.name)) {
+            const [entries, source] = ABCHECK.readXlsx(new Uint8Array(f.buf), f.name);
+            parts.push({ name: f.name, entries, source, count: entries.length, review: null });
+            continue;
+          }
           const t = decode(f.buf);
           const [entries, source, gone] = readText(t, f.name);
           lost += gone || 0;
@@ -768,7 +774,11 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       }
       const all = ABUI.combineEntries(parts);
       if (!all.entries.length) return fail("읽은 서열이 없음", "FASTA 는 '>' 줄 아래에 서열 필요");
-      if (loaded.length === 1) { state.input = text; state.fileName = loaded[0].name; }
+      if (loaded.length === 1) {
+        // 새 분석 shows a workbook as the FASTA it gave, so 분석 there reads that text again
+        const book = /\.xlsx$/i.test(loaded[0].name);
+        state.input = book ? recentText({ entries: all.entries }) : text; state.fileName = book ? "" : loaded[0].name;
+      }
       const rv = ABUI.joinReviews(parts);
       if (rv && rv.ph !== null && rv.ph !== ph) { ph = rv.ph; rv.phUsed = true; }
       if (rv) rv.lost = lost;
@@ -869,7 +879,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
         <textarea id="hero-input" class="wide" spellcheck="false" autocomplete="off" aria-label="서열 · FASTA" placeholder=">후보-1&#10;QVQLVQSGAEVKKPGASVKVSCKAS..."></textarea>
         <div class="row wide">
           <button class="btn primary" type="button" id="hero-run">분석</button>
-          <label class="btn filebtn" for="hero-file">파일 열기<input id="hero-file" type="file" multiple accept=".fasta,.fa,.faa,.fas,.txt,.csv,.tsv,.json"></label>
+          <label class="btn filebtn" for="hero-file">파일 열기<input id="hero-file" type="file" multiple accept=".fasta,.fa,.faa,.fas,.txt,.csv,.tsv,.xlsx,.json"></label>
           <button class="btn" type="button" id="hero-example">예시</button>
         </div></section>`;
     }
@@ -1288,10 +1298,10 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     return `<div class="titlebar"><h1>새 분석</h1></div>
       <section class="card" style="display:grid;gap:12px">
         <label class="sr" for="input">서열 · FASTA · 표 · JSON</label>
-        <textarea id="input" spellcheck="false" autocomplete="off" aria-invalid="${err ? "true" : "false"}" placeholder=">후보-1&#10;QVQLVQSGAEVKKPGASVKVSCKAS...&#10;>후보-2&#10;DIQMTQSPSSLSASVGDRVTITC...&#10;&#10;FASTA · CSV · TSV · JSON 파일 여러 개 끌어다 놓기">${esc(state.input)}</textarea>
+        <textarea id="input" spellcheck="false" autocomplete="off" aria-invalid="${err ? "true" : "false"}" placeholder=">후보-1&#10;QVQLVQSGAEVKKPGASVKVSCKAS...&#10;>후보-2&#10;DIQMTQSPSSLSASVGDRVTITC...&#10;&#10;FASTA · CSV · TSV · 엑셀 · JSON 파일 여러 개 끌어다 놓기">${esc(state.input)}</textarea>
         <div class="row">
           <button class="btn primary" type="button" id="run">분석</button>
-          <label class="btn filebtn" for="file">파일 열기<input id="file" type="file" multiple accept=".fasta,.fa,.faa,.fas,.txt,.csv,.tsv,.json"></label>
+          <label class="btn filebtn" for="file">파일 열기<input id="file" type="file" multiple accept=".fasta,.fa,.faa,.fas,.txt,.csv,.tsv,.xlsx,.json"></label>
           <button class="btn" type="button" id="example">예시</button>
           <button class="btn" type="button" id="clear">지우기</button>
           <span class="s13 muted" id="detect" aria-live="polite"></span>
@@ -1527,7 +1537,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     return `<div class="titlebar"><h1>사용법</h1></div>
       <section class="card guide"><h2>입력</h2><dl>
         <dt>붙여넣기</dt><dd>서열 하나 · FASTA 여러 개 · 엑셀 표(이름, 서열 두 열, 또는 항체 한 줄에 이름 · VH · VL 열 — 한 줄이 '이름 VH' · '이름 VL' 두 서열이 되어 한 항체로 묶임)</dd>
-        <dt>파일</dt><dd>FASTA · CSV · TSV · JSON 여러 개를 한 번에 끌어다 놓기. .xlsx 는 'CSV UTF-8' 로 저장 후 열기</dd>
+        <dt>파일</dt><dd>FASTA · CSV · TSV · 엑셀(.xlsx) · JSON 여러 개를 한 번에 끌어다 놓기. 엑셀은 서열 · VH · VL 열 이름이 있는 첫 시트를 읽음 (옛 .xls 는 .xlsx 로 저장 후)</dd>
         <dt>번호 섞인 복사</dt><dd>위치 번호 · 끝의 * 가 섞인 서열은 오류 아래 버튼으로 한 번에 지움. 서열 중간의 * 는 지우지 않음</dd>
         <dt>자동 정리</dt><dd>공백 · 줄바꿈 · 소문자 · 정렬 갭(. -)</dd>
         <dt>서열 단위</dt><dd>VH 또는 VL 도메인 하나, 70–200 잔기. scFv · Fab 는 VH 와 VL 로 나눠서</dd>

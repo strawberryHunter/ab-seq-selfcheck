@@ -120,6 +120,14 @@ def test_read_input_fixed_and_fuzzed_cases(parity):
     assert diffs == [], "\n".join(diffs[:20])
 
 
+def test_xlsx_workbooks_match_python(parity):
+    """Round 51: the engine unpacks .xlsx itself (inflate, zip directory, XML) so the page reads
+    a workbook exactly as abcheck/xlsx.py does; the deflate streams are checked against their data."""
+    n_books, n_streams, diffs = parity.xlsx_diffs()
+    assert n_books >= 25 and n_streams >= 100
+    assert diffs == []
+
+
 def test_engine_is_a_plain_script():
     """One file, no imports or exports, so a <script> tag can load it as-is."""
     source = (ROOT / "web" / "abcheck-engine.js").read_text(encoding="utf-8")

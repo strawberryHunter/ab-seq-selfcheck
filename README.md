@@ -85,8 +85,9 @@ account is in [VALIDATION.md](VALIDATION.md).
 Run from the repository root (on Windows, use `py` instead of `python3`). To use it from
 any folder, run `python3 -m pip install .` once and then call `abcheck`.
 
-Input can be a pasted sequence, FASTA, a CSV/TSV saved from Excel (`id`/`sequence`
-columns, or one antibody per row with `VH`/`VL` columns), or JSON; UTF-8, UTF-8 with BOM, UTF-16 and cp949 files are all read.
+Input can be a pasted sequence, FASTA, an Excel workbook (`.xlsx`, read as it is: the first
+sheet whose header names a sequence or `VH`/`VL` column) or a CSV/TSV saved from Excel
+(`id`/`sequence` columns, or one antibody per row with `VH`/`VL` columns), or JSON; UTF-8, UTF-8 with BOM, UTF-16 and cp949 files are all read.
 
 **1. One sequence, printed as a table**
 
@@ -132,7 +133,7 @@ self-contained page: open it, paste sequences or drop files. The page makes no n
 
 | Task | By hand | In the page |
 |---|---|---|
-| Enter a panel | one sequence at a time | paste FASTA or spreadsheet rows, or drop several FASTA · CSV · TSV · JSON files at once: 3 actions |
+| Enter a panel | one sequence at a time | paste FASTA or spreadsheet rows, or drop several FASTA · CSV · TSV · Excel · JSON files at once: 3 actions |
 | Find liability motifs with their CDR / framework place | read every sequence | automatic, underlined in the CDRs and listed per chain |
 | Filter by the team's criteria | check each candidate | a rule set made once (7 actions), kept in the browser and applied to every analysis; handed to a colleague as one line of text |
 | Results into a spreadsheet or a mail | retype | 1 click: Excel table, mail text, FASTA, CSV, JSON |

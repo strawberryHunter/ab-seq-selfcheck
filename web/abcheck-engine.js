@@ -1931,6 +1931,11 @@
       if (e.isCsvError) throw tableFormatError(e.lineNum);
       throw e;
     }
+    return tableEntries(parsed);
+  }
+
+  // table_entries: read_table's reading of a table already split into cells (an Excel sheet's too)
+  function tableEntries(parsed) {
     var rows = parsed.filter(function (r) {
       return r.some(function (c) { return pyStrip(c) !== ""; });
     });
@@ -2011,6 +2016,410 @@
   }
 
   // pathlib's PurePath.suffix / .stem of the last path component
+  // ==========================================================================
+  // abcheck/xlsx.py -- the worksheets of an .xlsx workbook (a zip of XML parts), and
+  // cli.read_workbook. The zip is unpacked here (inflate below) so the engine stays one
+  // synchronous script that node can compare with Python's zipfile / zlib / ElementTree.
+  // ==========================================================================
+
+  var XLSX_MAX_PART_BYTES = 50000000;
+  var XLSX_MAX_COLUMNS = 16384;
+  var XLSX_OPEN_ERROR = "엑셀 파일을 열 수 없다. 암호가 걸려 있거나 파일이 손상됐을 수 있다 — 엑셀에서 암호를 풀고 " +
+    "다시 저장하거나, '파일 → 다른 이름으로 저장 → CSV UTF-8' 로 저장한 .csv 를 넣어라.";
+  var XLSX_SIZE_ERROR = "엑셀 시트가 너무 크다 (압축을 풀면 50 MB 초과). 이름과 서열 열만 남겨 " +
+    "'CSV UTF-8' 로 저장한 .csv 를 넣어라.";
+  var XLS_ERROR = "옛 엑셀 형식(.xls)은 읽지 않는다. 엑셀에서 '파일 → 다른 이름으로 저장' 으로 " +
+    ".xlsx 나 'CSV UTF-8' 로 저장한 뒤 넣어라.";
+
+  function xlsxFail() { return new Error(XLSX_OPEN_ERROR); }
+
+  var CRC_TABLE = null;
+  function crc32(b) {
+    var i, k, c;
+    if (!CRC_TABLE) {
+      CRC_TABLE = [];
+      for (i = 0; i < 256; i++) {
+        c = i;
+        for (k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        CRC_TABLE[i] = c >>> 0;
+      }
+    }
+    c = 0xffffffff;
+    for (i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  // inflate (RFC 1951), after zlib's puff.c: canonical Huffman codes decoded bit by bit.
+  var LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+    131, 163, 195, 227, 258];
+  var LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  var DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  var DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  var CODE_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+  function huffman(lengths) {
+    var count = [], offs = [], symbol = [], len, i;
+    for (len = 0; len < 16; len++) count[len] = 0;
+    for (i = 0; i < lengths.length; i++) count[lengths[i]]++;
+    offs[1] = 0;
+    for (len = 1; len < 15; len++) offs[len + 1] = offs[len] + count[len];
+    for (i = 0; i < lengths.length; i++) if (lengths[i]) symbol[offs[lengths[i]]++] = i;
+    return { count: count, symbol: symbol };
+  }
+  var FIXED = null;
+  function fixedCodes() {
+    if (!FIXED) {
+      var lengths = [], i;
+      for (i = 0; i < 288; i++) lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+      var dists = [];
+      for (i = 0; i < 30; i++) dists[i] = 5;
+      FIXED = [huffman(lengths), huffman(dists)];
+    }
+    return FIXED;
+  }
+
+  // `size` is the length the zip directory gives; any other length is a damaged file.
+  function inflateRaw(src, size) {
+    var out = new Uint8Array(size), op = 0, pos = 0, bitbuf = 0, bitcnt = 0;
+    function bits(need) {
+      var val = bitbuf;
+      while (bitcnt < need) {
+        if (pos >= src.length) throw xlsxFail();
+        val |= src[pos++] << bitcnt;
+        bitcnt += 8;
+      }
+      bitbuf = val >>> need;
+      bitcnt -= need;
+      return val & ((1 << need) - 1);
+    }
+    function decode(h) {
+      var code = 0, first = 0, index = 0, len, count;
+      for (len = 1; len < 16; len++) {
+        code |= bits(1);
+        count = h.count[len];
+        if (code - count < first) return h.symbol[index + (code - first)];
+        index += count;
+        first = (first + count) << 1;
+        code <<= 1;
+      }
+      throw xlsxFail();
+    }
+    function codes(lencode, distcode) {
+      var sym, len, dist;
+      for (;;) {
+        sym = decode(lencode);
+        if (sym < 256) {
+          if (op >= size) throw xlsxFail();
+          out[op++] = sym;
+        } else if (sym === 256) {
+          return;
+        } else {
+          sym -= 257;
+          if (sym >= 29) throw xlsxFail();
+          len = LEN_BASE[sym] + bits(LEN_EXTRA[sym]);
+          sym = decode(distcode);
+          if (sym >= 30) throw xlsxFail();
+          dist = DIST_BASE[sym] + bits(DIST_EXTRA[sym]);
+          if (dist > op || op + len > size) throw xlsxFail();
+          for (; len > 0; len--) { out[op] = out[op - dist]; op++; }
+        }
+      }
+    }
+    function dynamic() {
+      var nlen = bits(5) + 257, ndist = bits(5) + 1, ncode = bits(4) + 4, lengths = [], i, sym, rep, len;
+      if (nlen > 286 || ndist > 30) throw xlsxFail();
+      for (i = 0; i < 19; i++) lengths[i] = 0;
+      for (i = 0; i < ncode; i++) lengths[CODE_ORDER[i]] = bits(3);
+      var lencode = huffman(lengths);
+      lengths = [];
+      i = 0;
+      while (i < nlen + ndist) {
+        sym = decode(lencode);
+        if (sym < 16) {
+          lengths[i++] = sym;
+        } else {
+          len = 0;
+          if (sym === 16) {
+            if (i === 0) throw xlsxFail();
+            len = lengths[i - 1];
+            rep = 3 + bits(2);
+          } else if (sym === 17) {
+            rep = 3 + bits(3);
+          } else {
+            rep = 11 + bits(7);
+          }
+          if (i + rep > nlen + ndist) throw xlsxFail();
+          while (rep--) lengths[i++] = len;
+        }
+      }
+      if (!lengths[256]) throw xlsxFail();
+      codes(huffman(lengths.slice(0, nlen)), huffman(lengths.slice(nlen)));
+    }
+    var last, type, n;
+    do {
+      last = bits(1);
+      type = bits(2);
+      if (type === 0) {
+        bitbuf = 0;
+        bitcnt = 0;
+        if (pos + 4 > src.length) throw xlsxFail();
+        n = src[pos] | (src[pos + 1] << 8);
+        if (n !== (~(src[pos + 2] | (src[pos + 3] << 8)) & 0xffff)) throw xlsxFail();
+        pos += 4;
+        if (pos + n > src.length || op + n > size) throw xlsxFail();
+        out.set(src.subarray(pos, pos + n), op);
+        pos += n;
+        op += n;
+      } else if (type === 1) {
+        codes(fixedCodes()[0], fixedCodes()[1]);
+      } else if (type === 2) {
+        dynamic();
+      } else {
+        throw xlsxFail();
+      }
+    } while (!last);
+    if (op !== size) throw xlsxFail();
+    return out;
+  }
+
+  function zipDirectory(b) {
+    function u16(o) {
+      if (o < 0 || o + 2 > b.length) throw xlsxFail();
+      return b[o] | (b[o + 1] << 8);
+    }
+    function u32(o) {
+      if (o < 0 || o + 4 > b.length) throw xlsxFail();
+      return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+    }
+    var end = -1, i;
+    for (i = b.length - 22; i >= 0 && i >= b.length - 65557; i--) {
+      if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 0x05 && b[i + 3] === 0x06) { end = i; break; }
+    }
+    if (end < 0) throw xlsxFail();
+    var count = u16(end + 10), at = u32(end + 16), entries = Object.create(null), nameLen;
+    for (i = 0; i < count; i++) {
+      if (u32(at) !== 0x02014b50) throw xlsxFail();
+      nameLen = u16(at + 28);
+      if (at + 46 + nameLen > b.length) throw xlsxFail();
+      entries[new TextDecoder("utf-8").decode(b.subarray(at + 46, at + 46 + nameLen))] = {
+        flags: u16(at + 8), method: u16(at + 10), crc: u32(at + 16), csize: u32(at + 20),
+        usize: u32(at + 24), local: u32(at + 42)
+      };
+      at += 46 + nameLen + u16(at + 30) + u16(at + 32);
+    }
+    return { entries: entries, read: function (name) {
+      var e = entries[name], start, raw, out;
+      if (!e) throw xlsxFail();
+      if (e.usize > XLSX_MAX_PART_BYTES) throw new Error(XLSX_SIZE_ERROR);
+      if (e.flags & 1) throw xlsxFail();                    // an encrypted entry
+      if (u32(e.local) !== 0x04034b50) throw xlsxFail();
+      start = e.local + 30 + u16(e.local + 26) + u16(e.local + 28);
+      if (start + e.csize > b.length) throw xlsxFail();
+      raw = b.subarray(start, start + e.csize);
+      if (e.method === 0) {
+        if (raw.length !== e.usize) throw xlsxFail();
+        out = raw;
+      } else if (e.method === 8) {
+        out = inflateRaw(raw, e.usize);
+      } else {
+        throw xlsxFail();
+      }
+      if (crc32(out) !== e.crc) throw xlsxFail();
+      return out;
+    } };
+  }
+
+  // A small XML reader for the parts of a workbook: elements (by local name), attributes and
+  // text, with XML's line-end and attribute-value normalisation and the five entities and
+  // character references. Anything not well formed is a damaged file, as for ElementTree.
+  function xmlLocal(q) { return q.slice(q.lastIndexOf(":") + 1); }
+  function xmlEntities(s) {
+    return s.replace(/&([^;&<]*);|&/g, function (all, ent) {
+      if (ent === undefined) throw xlsxFail();
+      if (ent === "lt") return "<";
+      if (ent === "gt") return ">";
+      if (ent === "amp") return "&";
+      if (ent === "quot") return '"';
+      if (ent === "apos") return "'";
+      var m = /^#x([0-9a-fA-F]+)$/.exec(ent), d = /^#([0-9]+)$/.exec(ent);
+      var cp = m ? parseInt(m[1], 16) : d ? parseInt(d[1], 10) : -1;
+      if (cp < 0x20 ? [9, 10, 13].indexOf(cp) < 0 : (cp >= 0xd800 && cp <= 0xdfff) || cp === 0xfffe ||
+          cp === 0xffff || cp > 0x10ffff) throw xlsxFail();
+      return String.fromCodePoint(cp);
+    });
+  }
+  function xmlAttrs(rest) {
+    var out = [], re = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, m, last = 0, name;
+    while ((m = re.exec(rest)) !== null) {
+      if (/\S/.test(rest.slice(last, m.index))) throw xlsxFail();
+      last = re.lastIndex;
+      name = m[1];
+      if (name === "xmlns" || name.indexOf("xmlns:") === 0) continue;   // ElementTree keeps no xmlns
+      out.push([xmlLocal(name), xmlEntities((m[2] !== undefined ? m[2] : m[3]).replace(/[\t\n]/g, " "))]);
+    }
+    if (/\S/.test(rest.slice(last))) throw xlsxFail();
+    return out;
+  }
+  function xmlRoot(bytes) {
+    var text, m, last = 0, top, node, rest, self;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch (e) {
+      throw xlsxFail();
+    }
+    // a document type can define entities that expand without end; a workbook has none
+    if (/<!DOCTYPE/i.test(text) || /[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/.test(text)) throw xlsxFail();
+    text = text.replace(/\r\n?/g, "\n");
+    var root = { name: "", qname: "", attrs: [], kids: [], text: "" }, stack = [root];
+    var TOKEN = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<(\/?)([^\s\/>!?"'=<]+)((?:[^>"'<]|"[^"<]*"|'[^'<]*')*)>|([^<]+)/g;
+    while ((m = TOKEN.exec(text)) !== null) {
+      if (m.index !== last) throw xlsxFail();                // a '<' that starts nothing
+      last = TOKEN.lastIndex;
+      top = stack[stack.length - 1];
+      if (m[1] !== undefined) {
+        if (stack.length === 1) throw xlsxFail();
+        top.text += m[1];
+      } else if (m[5] !== undefined) {
+        if (stack.length > 1) top.text += xmlEntities(m[5]);
+        else if (/\S/.test(m[5])) throw xlsxFail();
+      } else if (m[3] !== undefined) {
+        rest = m[4];
+        if (m[2] === "/") {
+          if (/\S/.test(rest) || stack.length === 1 || top.qname !== m[3]) throw xlsxFail();
+          stack.pop();
+        } else {
+          self = /\/\s*$/.test(rest);
+          if (self) rest = rest.replace(/\/\s*$/, "");
+          if (stack.length === 1 && root.kids.length) throw xlsxFail();
+          node = { name: xmlLocal(m[3]), qname: m[3], attrs: xmlAttrs(rest), kids: [], text: "" };
+          top.kids.push(node);
+          if (!self) stack.push(node);
+        }
+      }
+    }
+    if (last !== text.length || stack.length !== 1 || root.kids.length !== 1) throw xlsxFail();
+    return root.kids[0];
+  }
+  function xmlAttr(node, name) {
+    for (var i = 0; i < node.attrs.length; i++) if (node.attrs[i][0] === name) return node.attrs[i][1];
+    return null;
+  }
+  function xmlKids(node, name) {
+    return node.kids.filter(function (k) { return k.name === name; });
+  }
+
+  // _strings: every <t> of a shared or inline string, not the phonetic <rPh> runs
+  function xlsxStrings(node) {
+    var out = [];
+    (function walk(n) {
+      n.kids.forEach(function (k) {
+        if (k.name === "t") out.push(k.text);
+        else if (k.name !== "rPh") walk(k);
+      });
+    })(node);
+    // Excel writes characters XML cannot hold as _xHHHH_ (a CR is _x000D_)
+    return out.join("").replace(/_x([0-9A-Fa-f]{4})_/g, function (all, h) { return String.fromCharCode(parseInt(h, 16)); });
+  }
+  function xlsxColumn(ref) {
+    var n = 0, s = ref || "", i, ch;
+    for (i = 0; i < s.length; i++) {
+      ch = s.charAt(i);
+      if (ch >= "A" && ch <= "Z") n = n * 26 + ch.charCodeAt(0) - 64;
+      else break;
+    }
+    return n ? n - 1 : null;
+  }
+  function xlsxTarget(target) { return target.charAt(0) === "/" ? target.slice(1) : "xl/" + target; }
+
+  function xlsxRows(sheet, shared) {
+    var rows = [];
+    (function walk(n) {
+      n.kids.forEach(function (k) {
+        if (k.name === "row") rows.push(xlsxRow(k, shared));
+        walk(k);
+      });
+    })(sheet);
+    return rows;
+  }
+  function xlsxRow(row, shared) {
+    var cells = Object.create(null), col = -1, width = 0, out = [], k;
+    xmlKids(row, "c").forEach(function (c) {
+      var named = xlsxColumn(xmlAttr(c, "r")), kind = xmlAttr(c, "t"), v = xmlKids(c, "v")[0];
+      var raw = v ? v.text : "", value, index;
+      col = named !== null ? named : col + 1;
+      if (col >= XLSX_MAX_COLUMNS) throw xlsxFail();
+      if (kind === "s") {
+        index = pyStrip(raw);
+        if (!/^[0-9]+$/.test(index) || Number(index) >= shared.length) throw xlsxFail();
+        value = shared[Number(index)];
+      } else if (kind === "inlineStr") {
+        value = xmlKids(c, "is").map(xlsxStrings).join("");
+      } else if (kind === "b") {
+        value = pyStrip(raw) === "1" ? "TRUE" : "FALSE";
+      } else {
+        value = raw;
+      }
+      cells[col] = value;
+    });
+    for (k in cells) if (cells[k] !== "") width = Math.max(width, Number(k) + 1);
+    for (k = 0; k < width; k++) out.push(k in cells ? cells[k] : "");
+    return out;
+  }
+
+  // read_sheets: every worksheet in tab order, as [sheet name, rows of cell text]
+  function readSheets(bytes) {
+    var zip = zipDirectory(bytes), book = xmlRoot(zip.read("xl/workbook.xml"));
+    var rels = Object.create(null), sharedPart = null, shared = [], sheets = [];
+    if (zip.entries["xl/_rels/workbook.xml.rels"]) {
+      xmlRoot(zip.read("xl/_rels/workbook.xml.rels")).kids.forEach(function (rel) {
+        var id = xmlAttr(rel, "Id"), target = xmlAttr(rel, "Target");
+        if (id === null || target === null) return;
+        rels[id] = xlsxTarget(target);
+        if (/\/sharedStrings$/.test(xmlAttr(rel, "Type") || "")) sharedPart = xlsxTarget(target);
+      });
+    }
+    if (sharedPart !== null && zip.entries[sharedPart]) {
+      shared = xmlRoot(zip.read(sharedPart)).kids.filter(function (k) { return k.name === "si"; }).map(xlsxStrings);
+    }
+    xmlKids(book, "sheets").forEach(function (holder) {
+      xmlKids(holder, "sheet").forEach(function (sheet) {
+        var part = rels[xmlAttr(sheet, "id") || ""];
+        if (part === undefined) throw xlsxFail();
+        sheets.push([xmlAttr(sheet, "name") || "", xlsxRows(xmlRoot(zip.read(part)), shared)]);
+      });
+    });
+    return sheets;
+  }
+
+  function namesASequenceColumn(row) {
+    var header = row.map(function (c) { return pyStrip(c).toLowerCase(); });
+    return header.some(function (h) {
+      var f = codePoints(h).filter(function (ch) { return " _-".indexOf(ch) < 0; }).join("");
+      return SEQUENCE_HEADERS.indexOf(h) >= 0 || VH_HEADERS.indexOf(f) >= 0 || VL_HEADERS.indexOf(f) >= 0;
+    });
+  }
+  // read_workbook: the first sheet whose first row names a sequence or VH / VL column, else
+  // the first sheet with anything in it; [entries, its name when the book has several, else null]
+  function readWorkbook(bytes) {
+    var filled = [], pick, i;
+    readSheets(bytes).forEach(function (s) {
+      var rows = s[1].filter(function (r) { return r.some(function (c) { return pyStrip(c) !== ""; }); });
+      if (rows.length) filled.push([s[0], rows]);
+    });
+    if (!filled.length) return [[], null];
+    pick = filled[0];
+    for (i = 0; i < filled.length; i++) {
+      if (namesASequenceColumn(filled[i][1][0])) { pick = filled[i]; break; }
+    }
+    return [tableEntries(pick[1]), filled.length > 1 ? pick[0] : null];
+  }
+  // the .xlsx branch of load_input, for the file's bytes (a Uint8Array)
+  function readXlsx(bytes, filename) {
+    var got = readWorkbook(bytes);
+    return [got[0], "엑셀 파일 (" + filename + (got[1] ? " · 시트 " + got[1] : "") + ")"];
+  }
+
   function pathParts(filename) {
     var name = filename.replace(/[\\/]+$/, "");
     name = name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1);
@@ -2027,13 +2436,9 @@
     if (filename) {
       var parts = pathParts(String(filename));
       var suffix = parts.suffix.toLowerCase();
-      if (EXCEL_SUFFIXES.indexOf(suffix) >= 0) {
-        throw new Error(
-          "엑셀 파일(.xlsx)은 바로 읽지 않는다. 엑셀에서 '파일 → 다른 이름으로 저장 → " +
-          "CSV UTF-8' 로 저장한 뒤 그 .csv 파일을 넣어라. 첫 줄에 'id,sequence' 처럼 " +
-          "열 이름이 있으면 된다."
-        );
-      }
+      if (suffix === ".xls") throw new Error(XLS_ERROR);
+      // the page passes a workbook's bytes to readXlsx; text given here is read as its UTF-8 bytes
+      if (suffix === ".xlsx") return readXlsx(new TextEncoder().encode(text), filename);
       // _read_text decodes with utf-8-sig / utf-16, both of which drop a leading BOM
       if (text.charAt(0) === "﻿") text = text.slice(1);
       if (has(TABLE_SUFFIXES, suffix)) {
@@ -2058,6 +2463,8 @@
     analyzeJSON: analyzeJSON,
     toJSON: toJSON,
     readInput: readInput,
+    readXlsx: readXlsx,
+    _xlsx: { inflateRaw: inflateRaw, readSheets: readSheets, crc32: crc32 },
     // lower-level pieces, exposed for tests and for the UI
     validate: validate,
     annotate: annotate,

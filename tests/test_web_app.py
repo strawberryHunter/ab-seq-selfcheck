@@ -1497,7 +1497,8 @@ def test_sheet_mail_and_file_names_say_which_input():
       const m = {source: "FASTA (vendor_A.fasta)", ruleName: "기본", when: "2026-11-30 17:34"};
       const tags = ["FASTA (vendor_A.fasta)", "표 파일 (colleague.csv)", "vendor_A.fasta 외 2개", "코퍼스 JSON (data/synthetic/sequences.json)",
                     "JSON 결과 (abcheck-x.json) + 변이체", "붙여넣은 FASTA", "", "서열 파일 (a b:c?.txt)", "FASTA ((draft) p.fasta)", "FASTA (.fasta)",
-                    "JSON 결과 (abcheck-vendor_A-20261130-1734.json)", "JSON 결과 (abcheck-20261130-1734 (1).json)", "abcheck-colleague-20261130-1734.json 외 1개"].map(ABUI.sourceTag);
+                    "JSON 결과 (abcheck-vendor_A-20261130-1734.json)", "JSON 결과 (abcheck-20261130-1734 (1).json)", "abcheck-colleague-20261130-1734.json 외 1개",
+                    "엑셀 파일 (vendor_B.xlsx · 시트 후보 v1.2)", "엑셀 파일 (vendor_B.xlsx)"].map(ABUI.sourceTag);
       console.log(JSON.stringify({tags,
         head: ABUI.onePageFragment(rows, m).match(/<header class="op-head">(.*?)<\\/header>/)[1],
         bare: ABUI.onePageFragment(rows, {ruleName: "기본", when: "t"}).match(/<header class="op-head">(.*?)<\\/header>/)[1],
@@ -1505,7 +1506,8 @@ def test_sheet_mail_and_file_names_say_which_input():
         title: ABUI.onePageDoc(rows, m).match(/<title>(.*?)<\\/title>/)[1],
         mail: ABUI.toMailText(rows, m).split("\\n")[0]}));""")
     assert out["tags"] == ["vendor_A", "colleague", "vendor_A-외2", "sequences", "x", "", "", "a_b_c", "(draft)_p", "",
-                           "vendor_A", "", "colleague-외1"]       # a file saved here keeps its input's name, not a longer one
+                           "vendor_A", "", "colleague-외1",       # a file saved here keeps its input's name, not a longer one
+                           "vendor_B", "vendor_B"]                # a workbook's sheet is not part of its name (round 51)
     assert out["head"] == "<b>AbCheck · 후보 3건</b><span>FASTA (vendor_A.fasta) · 규칙 기본 · 2026-11-30 17:34</span>"
     assert out["bare"] == "<b>AbCheck · 후보 3건</b><span>규칙 기본 · t</span>"     # no source given: as before
     assert out["evil"] is True
@@ -1721,3 +1723,12 @@ def test_outputs_of_a_paste_carry_its_candidates_not_just_the_kind():
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
     assert "ABUI.inputTag(state.isExample ? \"\" : state.source, state.entries)" in html
     assert html.count("ABUI.inputLabel(state.source, state.entries)") == 2      # hero card and meta()
+
+
+def test_page_opens_excel_workbooks_and_refuses_only_the_old_format():
+    """Round 51: an .xlsx dropped on the page was refused with 'save it as CSV UTF-8 first'."""
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert "ABCHECK.readXlsx(new Uint8Array(f.buf), f.name)" in html
+    assert html.count('accept=".fasta,.fa,.faa,.fas,.txt,.csv,.tsv,.xlsx,.json"') == 2   # both 파일 열기 buttons
+    assert "엑셀 파일은 바로 읽지 않음" not in html
+    assert "옛 엑셀 형식(.xls)은 읽지 않음" in html

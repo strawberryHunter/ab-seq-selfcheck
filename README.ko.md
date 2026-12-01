@@ -83,7 +83,7 @@ CDR 경계는 OAS 에 들어 있는 **ANARCI 주석을 정답으로** 비교했�
 `py` 를 쓴다. 다른 폴더에서도 쓰려면 저장소 폴더에서 `python3 -m pip install .` 를 한 번 하고
 `abcheck 후보.fasta --html` 처럼 쓴다.
 
-입력은 서열 문자열, FASTA, 엑셀에서 저장한 CSV(`id`/`sequence` 또는 `이름`/`서열` 열, 또는 항체 한 줄에 `VH`/`VL` 열), JSON 을
+입력은 서열 문자열, FASTA, 엑셀 파일(`.xlsx` 그대로 — 서열 · `VH`/`VL` 열 이름이 있는 첫 시트), 엑셀에서 저장한 CSV(`id`/`sequence` 또는 `이름`/`서열` 열, 또는 항체 한 줄에 `VH`/`VL` 열), JSON 을
 받는다. UTF-8 · BOM · UTF-16 · cp949 로 저장된 파일을 모두 읽는다.
 
 ### 1. 서열 하나를 붙여넣어 터미널에서 보기
@@ -139,7 +139,7 @@ python3 -m abcheck.cli data/synthetic/sequences.json --json > result.json
 
 | 업무 | 손으로 | 이 페이지에서 |
 |---|---|---|
-| 후보 서열 넣기 | 하나씩 | FASTA · 엑셀 행 붙여넣기, 또는 FASTA · CSV · TSV · JSON 파일 여러 개 한 번에 끌어다 놓기: 3번 |
+| 후보 서열 넣기 | 하나씩 | FASTA · 엑셀 행 붙여넣기, 또는 FASTA · CSV · TSV · 엑셀 · JSON 파일 여러 개 한 번에 끌어다 놓기: 3번 |
 | liability 모티프를 CDR / framework 위치와 함께 찾기 | 서열마다 눈으로 | 자동. CDR 안은 밑줄, 체인마다 목록 |
 | 팀 기준으로 거르기 | 후보마다 확인 | 규칙 세트를 한 번 만들면(7번) 브라우저에 남아 모든 분석에 적용. 동료에게는 글 한 줄로 전달 |
 | 결과를 엑셀 · 메일로 | 옮겨 적기 | 1번: 엑셀용 표 · 메일용 글 · FASTA · CSV · JSON |

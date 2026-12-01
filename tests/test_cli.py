@@ -398,14 +398,6 @@ def test_unreadable_table_message_mentions_vh_vl_columns(tmp_path, records):
     assert "'VH' 와 'VL'" in result.stderr
 
 
-def test_xlsx_gets_save_as_csv_guidance(tmp_path):
-    path = tmp_path / "후보.xlsx"
-    path.write_bytes(b"PK\x03\x04")
-    result = _run(str(path))
-    assert result.returncode == 2
-    assert "CSV UTF-8" in result.stderr
-
-
 def test_folder_instead_of_file(tmp_path):
     result = _run(str(tmp_path))
     assert result.returncode == 2
