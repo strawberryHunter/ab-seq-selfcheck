@@ -1656,8 +1656,47 @@ def test_pasted_analyses_are_named_by_their_candidates_in_recent_lists():
 def test_deleting_a_recent_analysis_names_the_row_that_went():
     """Round 49: the list said 'K-1 VH – K-3 VL' and its delete toast said '붙여넣은 표 삭제'."""
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
-    assert "toast(`${ABUI.recentLabel(r).title} 삭제`" in html
+    assert "ABUI.forgetLabel(batch.map((x) => ABUI.recentLabel(x.r).title))" in html   # v51: named via forgetLabel
     assert "toast(`${r.source} 삭제`" not in html
+
+
+def test_one_undo_brings_back_every_analysis_deleted_under_the_same_toast():
+    """Round 50: a double tap on 삭제 (phone) took two rows; undo brought back only the second,
+    and the first was gone from this browser for good."""
+    out = _node("""
+      const A = {id: "a"}, B = {id: "b"}, C = {id: "c"}, D = {id: "d"};
+      // [A,B,C,D]: B goes at 1, then C (now at 1); then A at 0 and D at the end of [D]
+      const ids = (l) => l.map((r) => r.id).join("");
+      console.log(JSON.stringify([
+        ids(ABUI.restoreRecents([A, D], [{at: 1, r: B}, {at: 1, r: C}], 6)),
+        ids(ABUI.restoreRecents([C], [{at: 0, r: A}, {at: 0, r: B}, {at: 1, r: D}], 6)),
+        ids(ABUI.restoreRecents([A, C, D], [{at: 1, r: B}], 6)),
+        ids(ABUI.restoreRecents([A], [{at: 9, r: B}], 6)),
+        ids(ABUI.restoreRecents([A, B, C], [{at: 0, r: D}], 3)),
+        ABUI.forgetLabel(["K-1 VH – K-3 VL"]),
+        ABUI.forgetLabel(["K-1 VH – K-3 VL", "mAb-11 – mAb-14", "x.fasta"])]));""")
+    assert out == ["abcd", "abcd", "abcd", "ab", "dab",
+                   "K-1 VH – K-3 VL 삭제", "K-1 VH – K-3 VL 외 2건 삭제"]
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert "ABUI.restoreRecents(recents(), batch, 6)" in html
+    assert "forgotten.seq === toastSeq" in html            # a batch ends when another toast replaced its own
+
+
+def test_live_line_under_the_paste_says_why_it_cannot_be_read():
+    """Round 50: while typing, the line said only '읽을 수 없는 형식'; the reason came after 분석."""
+    out = _node("""
+      const F = ABUI.firstSentence;
+      console.log(JSON.stringify([
+        F("표에서 서열 열을 찾지 못했다. 첫 줄에 열 이름을 넣어라 — 서열 열은 'sequence' 또는 '서열'."),
+        F("표에 서열 열('sequence' · '서열')과 VH · VL 열이 함께 있다. 어느 쪽을 읽을지 …"),
+        F("표 파일의 3번째 줄 근처에서 형식이 깨져 있다. 따옴표(\\")가 짝이 맞는지"),
+        F("마침표 없는 문장"), F(""), F("pH 7.4 에서. 다음")]));""")
+    assert out == ["표에서 서열 열을 찾지 못했다.",
+                   "표에 서열 열('sequence' · '서열')과 VH · VL 열이 함께 있다.",
+                   "표 파일의 3번째 줄 근처에서 형식이 깨져 있다.",
+                   "마침표 없는 문장", "", "pH 7.4 에서."]
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert 'out.textContent = ABUI.firstSentence(String((e && e.message) || "")) || "읽을 수 없는 형식";' in html
 
 
 def test_hidden_elements_stay_hidden_when_the_file_is_opened_on_its_own():

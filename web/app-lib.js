@@ -1343,6 +1343,22 @@
     return clean(first) + (last !== first ? "~" + clean(last) : "");
   }
 
+  /* ---------- deleting recent analyses ---------- */
+  /**
+   * Puts back analyses deleted one after another, each {at, r} with `at` its place in the list
+   * as it was when that one went: the last one goes back first, so every earlier place is right
+   * again (round 50: a double tap on 삭제 took two rows, and undo brought back only the second).
+   */
+  function restoreRecents(list, batch, max) {
+    var out = list.slice();
+    for (var i = batch.length - 1; i >= 0; i--) out.splice(Math.min(batch[i].at, out.length), 0, batch[i].r);
+    return out.slice(0, max);
+  }
+  /** "K-1 VH – K-3 VL 삭제", or "K-1 VH – K-3 VL 외 1건 삭제" for several, named in the order they went. */
+  function forgetLabel(titles) {
+    return titles[0] + (titles.length > 1 ? " 외 " + (titles.length - 1) + "건" : "") + " 삭제";
+  }
+
   /* ---------- CDR 비교 ---------- */
   var CDR_NAMES = { H: ["CDR-H1", "CDR-H2", "CDR-H3"], L: ["CDR-L1", "CDR-L2", "CDR-L3"] };
   function cdrOf(r, name) { return r.cdrs.filter(function (c) { return c.name === name; })[0]; }
@@ -1599,6 +1615,7 @@
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
-    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold, recentLabel: recentLabel, inputLabel: inputLabel, inputTag: inputTag
+    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold, recentLabel: recentLabel, inputLabel: inputLabel, inputTag: inputTag,
+    restoreRecents: restoreRecents, forgetLabel: forgetLabel, firstSentence: firstSentence
   };
 });

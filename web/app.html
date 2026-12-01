@@ -516,7 +516,9 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
   const saveUi = () => store.set(K.ui, { chain: ui.chain, conf: ui.conf, sort: ui.sort, unitChoice: ui.unitChoice, view: state.view });
 
   /* ---------- toast, clipboard, files ---------- */
-  let toastTimer = 0;
+  let toastTimer = 0, toastSeq = 0;
+  let forgotten = null;       // recent analyses deleted under the toast now showing: {items: [{at, r, wasOpen}], seq}
+  /** Returns this toast's number, so a caller can tell whether its toast is still the one showing. */
   function toast(msg, action, fn) {
     const t = $("toast");
     t.textContent = msg;
@@ -528,6 +530,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     }
     t.classList.add("on");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), action ? 6000 : 2800);
+    return ++toastSeq;
   }
   /**
    * Copy text and say so. The selection-based copy runs first: it happens inside the click and
@@ -1777,7 +1780,11 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       if (!out || !document.contains(ta)) return;      // the debounce can fire after this screen was left
       if (!ta.value.trim()) { out.textContent = ""; return; }
       try { const [entries, source] = readText(ta.value, state.fileName); out.textContent = `${source} · 서열 ${entries.length}개`; }
-      catch (e) { out.textContent = "읽을 수 없는 형식"; }
+      catch (e) {
+        // the reason used to wait for 분석; its first sentence says what to fix while typing
+        console.warn("abcheck: pasted text not readable yet", e);
+        out.textContent = ABUI.firstSentence(String((e && e.message) || "")) || "읽을 수 없는 형식";
+      }
     };
     const start = () => analyzeText(ta.value, state.fileName, parseFloat($("ph").value));
     on("strip", "click", () => { ta.value = ABUI.stripNumbering(ta.value).text; analyzeText(ta.value, "", parseFloat($("ph").value)); });
@@ -1804,13 +1811,16 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       const wasOpen = state.recentId === r.id;
       if (wasOpen) state.recentId = null;
       render();
-      toast(`${ABUI.recentLabel(r).title} 삭제`, "되돌리기", () => {
-        const now = recents();
-        now.splice(Math.min(at, now.length), 0, r);
-        store.set(K.recent, now.slice(0, 6));
-        if (wasOpen) state.recentId = r.id;
+      // deletes while their toast still shows are one batch, so one 되돌리기 brings all of them back
+      const batch = forgotten && forgotten.seq === toastSeq && $("toast").classList.contains("on") ? forgotten.items : [];
+      batch.push({ at, r, wasOpen });
+      forgotten = { items: batch, seq: toast(ABUI.forgetLabel(batch.map((x) => ABUI.recentLabel(x.r).title)), "되돌리기", () => {
+        forgotten = null;
+        store.set(K.recent, ABUI.restoreRecents(recents(), batch, 6));
+        const open = batch.find((x) => x.wasOpen);
+        if (open) state.recentId = open.r.id;
         render();
-      });
+      }) };
     }));
     detect();
   }
