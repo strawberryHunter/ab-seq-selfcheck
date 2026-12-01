@@ -1653,6 +1653,13 @@ def test_pasted_analyses_are_named_by_their_candidates_in_recent_lists():
     assert html.count("ABUI.recentLabel(") >= 2          # the sidebar and the 새 분석 list
 
 
+def test_deleting_a_recent_analysis_names_the_row_that_went():
+    """Round 49: the list said 'K-1 VH – K-3 VL' and its delete toast said '붙여넣은 표 삭제'."""
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert "toast(`${ABUI.recentLabel(r).title} 삭제`" in html
+    assert "toast(`${r.source} 삭제`" not in html
+
+
 def test_hidden_elements_stay_hidden_when_the_file_is_opened_on_its_own():
     """Round 47: web/abcheck.html opened directly showed the sidebar's fold line while it was hidden
     (its display:flex beat the browser's [hidden] rule; only the viewer's skeleton hid it)."""

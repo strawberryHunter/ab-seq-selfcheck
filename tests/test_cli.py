@@ -324,6 +324,24 @@ def test_tsv_with_extra_columns(tmp_path, records):
     assert load_input(str(path))[0] == [("7", records[0]["sequence"])]
 
 
+@pytest.mark.parametrize("header,id_first", [("name,sequense", True), ("ID,aa_seq", True),
+                                             ("이름,아미노산", True), ("Seqs,Name", False)])
+def test_two_column_header_with_an_unknown_sequence_name_is_not_a_candidate(tmp_path, records, header, id_first):
+    """Round 49: 'name,sequense' was read as a headerless table, so the header became a candidate
+    'name' with an input error (U = selenocysteine) next to the real ones."""
+    rows = [(r["id"], r["sequence"]) if id_first else (r["sequence"], r["id"]) for r in records[:2]]
+    path = tmp_path / "typo.csv"
+    path.write_text("\n".join([header] + [",".join(row) for row in rows]) + "\n", encoding="utf-8-sig")
+    assert load_input(str(path))[0] == [(r["id"], r["sequence"]) for r in records[:2]]
+
+
+def test_two_columns_without_a_header_still_start_with_data(tmp_path, records):
+    """Only a first row naming exactly one id column is a header; 'id,name' gives no sequence column."""
+    path = tmp_path / "two.csv"
+    path.write_text(f"id,name\nA1,{records[0]['sequence']}\n", encoding="utf-8")
+    assert load_input(str(path))[0] == [("id", "name"), ("A1", records[0]["sequence"])]
+
+
 # --------------------------------------------------------------------------
 # One antibody per row with separate VH and VL columns (round 45)
 # --------------------------------------------------------------------------

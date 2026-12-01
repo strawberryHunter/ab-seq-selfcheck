@@ -1958,7 +1958,17 @@
       }
       body = rows.slice(1);
     } else if (rows[0].length === 2) {
-      seqCol = 1; idCol = 0; body = rows;
+      // "name,sequense": a header naming its id column, with a sequence column name not in
+      // SEQUENCE_HEADERS (see read_table); it used to become a candidate of its own, "name".
+      var named = [];
+      for (i = 0; i < 2; i++) {
+        if (ID_HEADERS.indexOf(header[i]) >= 0) named.push(i);
+      }
+      if (named.length === 1) {
+        idCol = named[0]; seqCol = 1 - idCol; body = rows.slice(1);
+      } else {
+        seqCol = 1; idCol = 0; body = rows;
+      }
     } else if (rows[0].length === 1) {
       seqCol = 0; idCol = null; body = rows;
     } else {

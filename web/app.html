@@ -1804,7 +1804,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       const wasOpen = state.recentId === r.id;
       if (wasOpen) state.recentId = null;
       render();
-      toast(`${r.source} 삭제`, "되돌리기", () => {
+      toast(`${ABUI.recentLabel(r).title} 삭제`, "되돌리기", () => {
         const now = recents();
         now.splice(Math.min(at, now.length), 0, r);
         store.set(K.recent, now.slice(0, 6));

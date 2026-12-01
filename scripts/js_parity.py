@@ -327,6 +327,12 @@ def read_input_cases() -> list[tuple[str, str | None]]:
         (f"VH,VL\n{vh},{vl}\n", "vhvl.csv"),
         (f"Heavy-Chain,Light_Chain\n{vh},{vl}\n", "fold.csv"),
         (f"id,sequence,Vκ\nx,{vh},{vl}\n", "mixed.csv"),
+        # a header whose sequence column has an unknown name (round 49)
+        (f"name,sequense\nA1,{vh}\nA2,{vl}\n", "typo.csv"),
+        (f"Seqs\tID\n{vh}\tX\n", "typo2.tsv"),
+        (f"﻿이름,아미노산\n가1,{vh}\n", "kor-typo.csv"),
+        (f"id,name\n{vh},{vl}\n", "two-ids.csv"),
+        (f"name,sequense\n", "header-only.csv"),
         (f'id,sequence\n"q,1","{vh}"\n"say ""hi""",{vl}\n"multi\nline",{vh}\n', "quoted.csv"),
         (f'id,sequence\nx,"{vh}"tail\n', "quote-tail.csv"),
         (f'id,sequence\nx,"{vh}', "unterminated.csv"),

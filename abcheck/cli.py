@@ -101,7 +101,8 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
 
     With a header row, the sequence column is found by name (sequence/seq/서열/...) and the
     id column likewise; without one, two columns are read as (id, sequence) and one column as
-    sequences only.
+    sequences only. Two columns whose first row names one of them as the id column (ID_HEADERS)
+    have a header all the same: the other column is the sequence, whatever it is called.
 
     A sheet with one antibody per row and VH / VL columns (VH_HEADERS / VL_HEADERS) gives two
     entries per row, "<name> VH" and "<name> VL"; an empty chain cell is a chain not given.
@@ -137,7 +138,14 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
         id_col = next((i for i, h in enumerate(header) if h in ID_HEADERS), None)
         body = rows[1:]
     elif len(rows[0]) == 2:
-        seq_col, id_col, body = 1, 0, rows
+        # A first row naming its id column ("name,sequense") is a header whose sequence column
+        # has a name not in SEQUENCE_HEADERS; it used to become a candidate of its own, "name".
+        named = [i for i, h in enumerate(header) if h in ID_HEADERS]
+        if len(named) == 1:
+            id_col = named[0]
+            seq_col, body = 1 - id_col, rows[1:]
+        else:
+            seq_col, id_col, body = 1, 0, rows
     elif len(rows[0]) == 1:
         seq_col, id_col, body = 0, None, rows
     else:
