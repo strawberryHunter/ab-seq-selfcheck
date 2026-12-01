@@ -1542,6 +1542,11 @@
   var EXCEL_SUFFIXES = [".xlsx", ".xls"];
   var SEQUENCE_HEADERS = ["sequence", "seq", "aa", "aa_sequence", "amino_acid", "서열", "아미노산 서열"];
   var ID_HEADERS = ["id", "name", "seq_id", "sequence_id", "이름", "후보", "번호"];
+  // VH_HEADERS / VL_HEADERS, compared after lower-casing and dropping spaces, '_' and '-'
+  var VH_HEADERS = ["vh", "heavy", "heavychain", "heavysequence", "heavychainsequence", "vhsequence",
+    "vhseq", "중쇄", "중쇄서열", "vh서열"];
+  var VL_HEADERS = ["vl", "vk", "vκ", "vλ", "vkappa", "vlambda", "light", "lightchain", "lightsequence",
+    "lightchainsequence", "vlsequence", "vlseq", "vksequence", "경쇄", "경쇄서열", "vl서열"];
 
   // read_fasta
   function readFasta(text) {
@@ -1936,6 +1941,17 @@
     for (i = 0; i < header.length; i++) {
       if (SEQUENCE_HEADERS.indexOf(header[i]) >= 0) { seqCol = i; break; }
     }
+    var folded = header.map(function (h) {
+      return codePoints(h).filter(function (ch) { return " _-".indexOf(ch) < 0; }).join("");
+    });
+    var vhCol = firstIn(folded, VH_HEADERS), vlCol = firstIn(folded, VL_HEADERS);
+    if (seqCol !== null && (vhCol !== null || vlCol !== null)) {
+      throw new Error(
+        "표에 서열 열('sequence' · '서열')과 VH · VL 열이 함께 있다. 어느 쪽을 읽을지 정할 수 " +
+        "없으니 한쪽만 남겨라 — 한 줄에 서열 하나면 'sequence', 항체 한 줄에 두 체인이면 'VH' 와 'VL'."
+      );
+    }
+    if (vhCol !== null || vlCol !== null) return readPairedRows(rows, header, vhCol, vlCol);
     if (seqCol !== null) {
       for (i = 0; i < header.length; i++) {
         if (ID_HEADERS.indexOf(header[i]) >= 0) { idCol = i; break; }
@@ -1948,7 +1964,8 @@
     } else {
       throw new Error(
         "표에서 서열 열을 찾지 못했다. 첫 줄에 열 이름을 넣어라 — 서열 열은 " +
-        "'sequence' 또는 '서열', 이름 열은 'id' 또는 '이름'."
+        "'sequence' 또는 '서열', 항체 한 줄에 VH · VL 이 따로 있으면 'VH' 와 'VL', " +
+        "이름 열은 'id' 또는 '이름'."
       );
     }
 
@@ -1957,6 +1974,30 @@
       var name = idCol !== null && idCol < row.length ? pyStrip(row[idCol]) : "";
       return [name || "seq" + (k + 1), seq];
     });
+  }
+
+  function firstIn(list, allowed) {
+    for (var i = 0; i < list.length; i++) if (allowed.indexOf(list[i]) >= 0) return i;
+    return null;
+  }
+
+  // _read_paired_rows: one antibody per row -> "<name> VH" then "<name> VL"
+  function readPairedRows(rows, header, vhCol, vlCol) {
+    var chainCols = [[vhCol, "VH"], [vlCol, "VL"]].filter(function (c) { return c[0] !== null; });
+    var used = chainCols.map(function (c) { return c[0]; });
+    var idCol = firstIn(header, ID_HEADERS);
+    if (idCol === null) {
+      for (var i = 0; i < header.length; i++) if (used.indexOf(i) < 0) { idCol = i; break; }
+    }
+    var entries = [];
+    rows.slice(1).forEach(function (row, k) {
+      var name = (idCol !== null && idCol < row.length ? pyStrip(row[idCol]) : "") || "seq" + (k + 1);
+      var given = chainCols.filter(function (c) { return c[0] < row.length && pyStrip(row[c[0]]); })
+        .map(function (c) { return [c[1], pyStrip(row[c[0]])]; });
+      if (!given.length) entries.push([name, ""]);
+      given.forEach(function (g) { entries.push([name + " " + g[0], g[1]]); });
+    });
+    return entries;
   }
 
   // pathlib's PurePath.suffix / .stem of the last path component

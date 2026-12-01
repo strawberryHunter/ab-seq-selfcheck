@@ -320,6 +320,13 @@ def read_input_cases() -> list[tuple[str, str | None]]:
         (f"a1,{vh}\na2,{vl}\n", "two.csv"),
         (f"{vh}\n{vl}\n", "one.csv"),
         (f"a,b,c\n1,{vh},3\n", "three.csv"),
+        # one antibody per row, VH / VL columns (round 45)
+        (f"Antibody\tVH\tVL\nAb-01\t{vh}\t{vl}\nAb-02\t{vh}\t\n", "pairs.tsv"),
+        (f"VL,target,id,VH\n{vl},HER2,mAb7,{vh}\n,x,mAb8,\n", "order.csv"),
+        (f"항체,중쇄 서열,경쇄\nK1,{vh},{vl}\n", "kor.csv"),
+        (f"VH,VL\n{vh},{vl}\n", "vhvl.csv"),
+        (f"Heavy-Chain,Light_Chain\n{vh},{vl}\n", "fold.csv"),
+        (f"id,sequence,Vκ\nx,{vh},{vl}\n", "mixed.csv"),
         (f'id,sequence\n"q,1","{vh}"\n"say ""hi""",{vl}\n"multi\nline",{vh}\n', "quoted.csv"),
         (f'id,sequence\nx,"{vh}"tail\n', "quote-tail.csv"),
         (f'id,sequence\nx,"{vh}', "unterminated.csv"),

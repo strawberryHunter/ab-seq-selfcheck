@@ -86,7 +86,7 @@ Run from the repository root (on Windows, use `py` instead of `python3`). To use
 any folder, run `python3 -m pip install .` once and then call `abcheck`.
 
 Input can be a pasted sequence, FASTA, a CSV/TSV saved from Excel (`id`/`sequence`
-columns), or JSON; UTF-8, UTF-8 with BOM, UTF-16 and cp949 files are all read.
+columns, or one antibody per row with `VH`/`VL` columns), or JSON; UTF-8, UTF-8 with BOM, UTF-16 and cp949 files are all read.
 
 **1. One sequence, printed as a table**
 

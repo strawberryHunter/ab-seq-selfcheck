@@ -31,6 +31,12 @@ TABLE_SUFFIXES = {".csv": ",", ".tsv": "\t"}
 EXCEL_SUFFIXES = {".xlsx", ".xls"}
 SEQUENCE_HEADERS = {"sequence", "seq", "aa", "aa_sequence", "amino_acid", "서열", "아미노산 서열"}
 ID_HEADERS = {"id", "name", "seq_id", "sequence_id", "이름", "후보", "번호"}
+#: Column names of a sheet with one antibody per row and its chains in two columns, compared
+#: after lower-casing and dropping spaces, '_' and '-' ("Heavy chain" -> "heavychain").
+VH_HEADERS = {"vh", "heavy", "heavychain", "heavysequence", "heavychainsequence", "vhsequence",
+              "vhseq", "중쇄", "중쇄서열", "vh서열"}
+VL_HEADERS = {"vl", "vk", "vκ", "vλ", "vkappa", "vlambda", "light", "lightchain", "lightsequence",
+              "lightchainsequence", "vlsequence", "vlseq", "vksequence", "경쇄", "경쇄서열", "vl서열"}
 
 
 # --------------------------------------------------------------------------
@@ -96,6 +102,11 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
     With a header row, the sequence column is found by name (sequence/seq/서열/...) and the
     id column likewise; without one, two columns are read as (id, sequence) and one column as
     sequences only.
+
+    A sheet with one antibody per row and VH / VL columns (VH_HEADERS / VL_HEADERS) gives two
+    entries per row, "<name> VH" and "<name> VL"; an empty chain cell is a chain not given.
+    Such a header is checked before the headerless two-column case: "VH,VL" used to be read as
+    (name, sequence), turning the VH sequence into a name.
     """
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
     try:
@@ -112,6 +123,16 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
 
     header = [c.strip().lower() for c in rows[0]]
     seq_col = next((i for i, h in enumerate(header) if h in SEQUENCE_HEADERS), None)
+    folded = ["".join(ch for ch in h if ch not in " _-") for h in header]
+    vh_col = next((i for i, h in enumerate(folded) if h in VH_HEADERS), None)
+    vl_col = next((i for i, h in enumerate(folded) if h in VL_HEADERS), None)
+    if seq_col is not None and (vh_col is not None or vl_col is not None):
+        raise ValueError(
+            "표에 서열 열('sequence' · '서열')과 VH · VL 열이 함께 있다. 어느 쪽을 읽을지 정할 수 "
+            "없으니 한쪽만 남겨라 — 한 줄에 서열 하나면 'sequence', 항체 한 줄에 두 체인이면 'VH' 와 'VL'."
+        )
+    if vh_col is not None or vl_col is not None:
+        return _read_paired_rows(rows, header, vh_col, vl_col)
     if seq_col is not None:
         id_col = next((i for i, h in enumerate(header) if h in ID_HEADERS), None)
         body = rows[1:]
@@ -122,7 +143,8 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
     else:
         raise ValueError(
             "표에서 서열 열을 찾지 못했다. 첫 줄에 열 이름을 넣어라 — 서열 열은 "
-            "'sequence' 또는 '서열', 이름 열은 'id' 또는 '이름'."
+            "'sequence' 또는 '서열', 항체 한 줄에 VH · VL 이 따로 있으면 'VH' 와 'VL', "
+            "이름 열은 'id' 또는 '이름'."
         )
 
     entries: list[tuple[str, str]] = []
@@ -130,6 +152,30 @@ def read_table(text: str, delimiter: str) -> list[tuple[str, str]]:
         seq = row[seq_col].strip() if seq_col < len(row) else ""
         name = row[id_col].strip() if id_col is not None and id_col < len(row) else ""
         entries.append((name or f"seq{n}", seq))
+    return entries
+
+
+def _read_paired_rows(rows: list[list[str]], header: list[str],
+                      vh_col: int | None, vl_col: int | None) -> list[tuple[str, str]]:
+    """One antibody per row: "<name> VH" then "<name> VL" (see read_table).
+
+    The name is the id column (ID_HEADERS) or else the first column that is neither chain.
+    A row with a name but no chain at all gives one empty entry, so validation reports it
+    instead of the row disappearing.
+    """
+    chain_cols = [(c, mark) for c, mark in ((vh_col, "VH"), (vl_col, "VL")) if c is not None]
+    used = {c for c, _ in chain_cols}
+    id_col = next((i for i, h in enumerate(header) if h in ID_HEADERS), None)
+    if id_col is None:
+        id_col = next((i for i in range(len(header)) if i not in used), None)
+
+    entries: list[tuple[str, str]] = []
+    for n, row in enumerate(rows[1:], start=1):
+        name = (row[id_col].strip() if id_col is not None and id_col < len(row) else "") or f"seq{n}"
+        given = [(mark, row[c].strip()) for c, mark in chain_cols if c < len(row) and row[c].strip()]
+        if not given:
+            entries.append((name, ""))
+        entries.extend((f"{name} {mark}", seq) for mark, seq in given)
     return entries
 
 

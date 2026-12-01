@@ -201,6 +201,16 @@ EVQLLESG...서열...VTVSS
 후보2,EVQLLESG...VTVSS
 ```
 
+항체 한 줄에 중쇄·경쇄가 따로 있는 시트는 열 이름을 `VH`, `VL` (또는 `중쇄`, `경쇄`,
+`Heavy chain`, `Light chain`) 로 두면 된다. 한 줄이 `후보1 VH` 와 `후보1 VL` 두 서열이 되고,
+웹 앱에서는 한 항체로 묶인다. 한쪽 칸이 비어 있으면 그 체인만 읽는다.
+
+```
+이름,VH,VL
+후보1,QVQLVQSG...VTVSS,DIQMTQSP...KVEIK
+후보2,EVQLLESG...VTVSS,
+```
+
 `.xlsx` 를 바로 넣으면 CSV 로 저장하라는 안내가 나온다. 메모장·엑셀이 저장하는 인코딩
 (UTF-8, BOM 붙은 UTF-8, UTF-16, 한글 Windows 기본 cp949)은 전부 알아서 읽는다.
 

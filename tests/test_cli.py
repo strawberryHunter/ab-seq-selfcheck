@@ -324,6 +324,62 @@ def test_tsv_with_extra_columns(tmp_path, records):
     assert load_input(str(path))[0] == [("7", records[0]["sequence"])]
 
 
+# --------------------------------------------------------------------------
+# One antibody per row with separate VH and VL columns (round 45)
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("header", ["Antibody\tVH\tVL", "항체\t중쇄\t경쇄", "이름\tVH sequence\tVL sequence",
+                                    "name\tHeavy chain\tLight chain", "clone\tvh_seq\tVk"])
+def test_paired_sheet_becomes_two_chains_per_antibody(tmp_path, records, header):
+    """A sheet with one antibody per row and its chains in two columns used to fail outright."""
+    vh, vl = records[0]["sequence"], records[2]["sequence"]
+    path = tmp_path / "pairs.tsv"
+    path.write_text(f"{header}\nAb-01\t{vh}\t{vl}\nAb-02\t{vh}\t\n", encoding="utf-8")
+    entries, _ = load_input(str(path))
+    assert entries == [("Ab-01 VH", vh), ("Ab-01 VL", vl), ("Ab-02 VH", vh)]   # an empty cell is a chain not given
+
+
+def test_paired_sheet_names_come_from_the_id_column_and_numbers_otherwise(tmp_path, records):
+    vh, vl = records[0]["sequence"], records[2]["sequence"]
+    path = tmp_path / "pairs.csv"
+    path.write_text(f"VL,target,id,VH\n{vl},HER2,mAb7,{vh}\n", encoding="utf-8")
+    assert load_input(str(path))[0] == [("mAb7 VH", vh), ("mAb7 VL", vl)]   # VH first, whatever the column order
+    path.write_text(f"VH,VL\n{vh},{vl}\n", encoding="utf-8")
+    assert load_input(str(path))[0] == [("seq1 VH", vh), ("seq1 VL", vl)]
+
+
+def test_two_column_vh_vl_header_is_not_read_as_name_and_sequence(tmp_path, records):
+    """'VH,VL' used to be taken as a headerless two-column table: the VH sequence became the name."""
+    vh, vl = records[0]["sequence"], records[2]["sequence"]
+    path = tmp_path / "pairs.csv"
+    path.write_text(f"VH,VL\n{vh},{vl}\n", encoding="utf-8")
+    names = [e[0] for e in load_input(str(path))[0]]
+    assert vh not in names and "VH" not in names
+
+
+def test_paired_sheet_row_without_any_chain_is_reported_not_dropped(tmp_path, records):
+    path = tmp_path / "pairs.tsv"
+    path.write_text(f"이름\tVH\tVL\nAb-01\t{records[0]['sequence']}\t\nAb-02\t\t\n", encoding="utf-8")
+    assert load_input(str(path))[0][-1] == ("Ab-02", "")      # validation then says the sequence is empty
+
+
+def test_sequence_and_chain_columns_together_are_refused(tmp_path, records):
+    """Reading only 'sequence' would drop the VL column without a word."""
+    path = tmp_path / "mixed.csv"
+    path.write_text(f"id,sequence,VL\na,{records[0]['sequence']},{records[2]['sequence']}\n", encoding="utf-8")
+    result = _run(str(path))
+    assert result.returncode == 2
+    assert "VH · VL 열이 함께 있다" in result.stderr
+
+
+def test_unreadable_table_message_mentions_vh_vl_columns(tmp_path, records):
+    path = tmp_path / "x.tsv"
+    path.write_text(f"Antibody\tH\tL\nAb-01\t{records[0]['sequence']}\t{records[2]['sequence']}\n", encoding="utf-8")
+    result = _run(str(path))
+    assert result.returncode == 2
+    assert "'VH' 와 'VL'" in result.stderr
+
+
 def test_xlsx_gets_save_as_csv_guidance(tmp_path):
     path = tmp_path / "후보.xlsx"
     path.write_bytes(b"PK\x03\x04")
