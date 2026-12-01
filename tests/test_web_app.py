@@ -1512,7 +1512,8 @@ def test_sheet_mail_and_file_names_say_which_input():
     assert out["title"] == "AbCheck 후보 3건 · FASTA (vendor_A.fasta) · 2026-11-30 17:34"
     assert out["mail"] == "AbCheck · 후보 3건 · FASTA (vendor_A.fasta) · 규칙 기본 · 2026-11-30 17:34"
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
-    assert 'const meta = () => ({ source: state.isExample ? "예시 데이터" : state.source,' in html
+    # since v49 a paste's source carries its candidates (inputLabel); a file's is unchanged
+    assert 'const meta = () => ({ source: state.isExample ? "예시 데이터" : ABUI.inputLabel(state.source, state.entries),' in html
     assert re.findall(r'save\((fileName\("[a-z]*", "[a-z]+"\)),', html) == ['fileName("", "csv")', 'fileName("", "json")', 'fileName("onepage", "html")']
     assert "abcheck-${stamp()}" not in html and "abcheck-onepage-${stamp()}" not in html
 
