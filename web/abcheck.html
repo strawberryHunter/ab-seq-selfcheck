@@ -95,6 +95,17 @@ p { margin: 0; }
 .nav .sub { display: block; font-size: 13px; color: var(--muted); font-weight: 400; }
 .nav.rec { display: block; height: auto; padding: 6px 12px; }
 .nav.rec span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* names what the scrolled menu hides below; sticks to the bottom edge over a fade (round 46) */
+.snav-more {
+  position: sticky; bottom: 0; flex: none; display: flex; align-items: center; gap: 6px;
+  margin: 0 -12px; padding: 4px 24px; border: none; text-align: left; cursor: pointer;
+  background: var(--card); color: var(--muted); font: inherit; font-size: 13px;
+}
+/* the fade sits above the line, so at the end of the menu only the line's own height stays empty */
+.snav-more::before { content: ""; position: absolute; left: 0; right: 0; top: -20px; height: 20px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--card)); }
+.snav-more span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snav-more:hover { color: var(--text); }
 .sfoot { flex: none; display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .sfoot p { font-size: 13px; color: var(--muted); padding: 0 12px; }
 .series { display: flex; flex-wrap: wrap; gap: 0 6px; }
@@ -3796,6 +3807,16 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     return tableWithNotes(rows, ruleName, notes, refs).map(function (rec) { return rec.map(clean).join("\t"); }).join("\n");
   }
 
+  /**
+   * What the sidebar menu hides below its visible part, as "기준 · 최근 분석 4건" ("" when nothing):
+   * groups in page order as {label, count?, bottom}, with bottom on the same axis as visibleBottom.
+   * Round 46: at 789 px the four 최근 분석 rows were all out of view with no sign the menu scrolls.
+   */
+  function belowFold(groups, visibleBottom) {
+    return groups.filter(function (g) { return g.bottom > visibleBottom + 1; })
+      .map(function (g) { return g.count ? g.label + " " + g.count + "건" : g.label; }).join(" · ");
+  }
+
   /* ---------- CDR 비교 ---------- */
   var CDR_NAMES = { H: ["CDR-H1", "CDR-H2", "CDR-H3"], L: ["CDR-L1", "CDR-L2", "CDR-L3"] };
   function cdrOf(r, name) { return r.cdrs.filter(function (c) { return c.name === name; })[0]; }
@@ -4052,7 +4073,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
-    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv
+    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold
   };
 });
 
@@ -4080,6 +4101,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     left: '<path d="M15 18l-6-6 6-6"/>',
     right: '<path d="M9 18l6-6-6-6"/>',
+    down: '<path d="M6 9l6 6 6-6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
     download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
@@ -5191,15 +5213,43 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
         ${nav("compare", "CDR 비교")}${nav("properties", "물성 분포")}${nav("motifs", "모티프 분포")}${nav("onepage", "한 장", t.picked)}</nav>
       <nav class="ngroup" aria-label="기준"><div class="slabel">기준</div>
         ${nav("rules", "선별 규칙", esc(rules().name))}${nav("validation", "검증 기록")}</nav>
-      ${recent.length ? `<div class="ngroup"><div class="slabel">최근 분석</div>${recent.map((r, i) =>
+      ${recent.length ? `<div class="ngroup" data-count="${recent.length}"><div class="slabel">최근 분석</div>${recent.map((r, i) =>
         `<button class="nav rec" type="button" data-rec="${i}"><span>${esc(r.source)}</span><span class="sub num">${r.count}건 · ${whenShort(new Date(r.at))}</span></button>`).join("")}</div>` : ""}
+      <button class="snav-more" type="button" hidden>${icon("down", 16)}<span></span></button>
       </div>
       <div class="sfoot"><p class="series"><span>시리즈</span>${SERIES.map(([name, url], i) => `<span>${url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<b>${name}</b>`}${i < SERIES.length - 1 ? " ·" : ""}</span>`).join("")}</p>
         ${nav("guide", "사용법")}<p>개인 프로젝트 · 셀트리온과 무관</p></div>`;
     $("side").querySelector(".snav").scrollTop = keep;
+    $("side").querySelector(".snav").addEventListener("scroll", foldLabel, { passive: true });
+    foldHint();
+  }
+  /** Shows the "↓ what is below" line only while the menu overflows (measured without it). */
+  function foldHint() {
+    const n = $("side").querySelector(".snav"), b = n && n.querySelector(".snav-more");
+    if (!b) return;
+    b.hidden = true;
+    if (n.scrollHeight <= n.clientHeight + 1) return;
+    b.hidden = false;
+    foldLabel();
+  }
+  /** At the end of the menu the line sits after the last group and names nothing: it keeps its place, unseen. */
+  function foldLabel() {
+    const n = $("side").querySelector(".snav"), b = n && n.querySelector(".snav-more");
+    if (!b || b.hidden) return;
+    const groups = [...n.querySelectorAll(".ngroup")].map((g) => ({
+      label: g.querySelector(".slabel").textContent, count: Number(g.dataset.count || 0), bottom: g.getBoundingClientRect().bottom }));
+    const text = ABUI.belowFold(groups, b.getBoundingClientRect().top);
+    b.querySelector("span").textContent = text;
+    b.style.visibility = text ? "visible" : "hidden";
+    b.setAttribute("aria-label", text ? `아래 메뉴 보기 · ${text}` : "");
   }
   function closeMenu() { $("side").classList.remove("on"); if (!$("sheet").classList.contains("on")) $("scrim").classList.remove("on"); }
   $("side").addEventListener("click", (ev) => {
+    if (ev.target.closest(".snav-more")) {
+      const n = $("side").querySelector(".snav");
+      n.scrollTo({ top: n.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      return;
+    }
     const b = ev.target.closest("[data-rec]");
     if (b) { const r = recents()[Number(b.dataset.rec)]; if (r) openRecent(r); }
     if (ev.target.closest("a, [data-rec]")) closeMenu();
@@ -5535,7 +5585,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
   let resizeTimer = 0;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { const fig = $("fig"); if (fig && fig.clientWidth !== figWidth) bindFigure(fig); }, 150);
+    resizeTimer = setTimeout(() => { const fig = $("fig"); if (fig && fig.clientWidth !== figWidth) bindFigure(fig); foldHint(); }, 150);
   });
   let qTimer = 0;
   const applyQuery = () => {

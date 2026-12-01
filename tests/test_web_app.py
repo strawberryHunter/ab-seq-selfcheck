@@ -1608,3 +1608,18 @@ def test_cdr_compare_copy_leaves_out_a_chain_the_search_hid():
         refOnly: ABUI.compareTable(onlyRefVh, refs).slice(1).map((r) => r[0] + " " + r[3])}}));""")
     assert out["vl"] == ["VL", "VL"]                  # no VH reference row without VH rows on the list
     assert out["refOnly"] == ["VH 기준"]             # the reference itself found by the search still shows
+
+
+@needs_node
+def test_sidebar_says_what_its_menu_hides_below():
+    """Round 46: at 789 px (a 1440 x 900 laptop) the sidebar hid all four 최근 분석 rows, with no sign
+    that the menu scrolls. belowFold names the groups that end below the visible part."""
+    out = _node("""
+      const g = [{label: "후보", bottom: 200}, {label: "보기", bottom: 380}, {label: "기준", bottom: 470},
+                 {label: "최근 분석", count: 4, bottom: 700}];
+      console.log(JSON.stringify([ABUI.belowFold(g, 500), ABUI.belowFold(g, 400), ABUI.belowFold(g, 700),
+        ABUI.belowFold(g, 699.5), ABUI.belowFold([], 10)]));""")
+    assert out == ["최근 분석 4건", "기준 · 최근 분석 4건", "", "", ""]   # within 1 px counts as shown
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert 'class="snav-more" type="button" hidden' in html
+    assert "ABUI.belowFold(" in html

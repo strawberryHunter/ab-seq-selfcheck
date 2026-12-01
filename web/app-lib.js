@@ -1297,6 +1297,16 @@
     return tableWithNotes(rows, ruleName, notes, refs).map(function (rec) { return rec.map(clean).join("\t"); }).join("\n");
   }
 
+  /**
+   * What the sidebar menu hides below its visible part, as "기준 · 최근 분석 4건" ("" when nothing):
+   * groups in page order as {label, count?, bottom}, with bottom on the same axis as visibleBottom.
+   * Round 46: at 789 px the four 최근 분석 rows were all out of view with no sign the menu scrolls.
+   */
+  function belowFold(groups, visibleBottom) {
+    return groups.filter(function (g) { return g.bottom > visibleBottom + 1; })
+      .map(function (g) { return g.count ? g.label + " " + g.count + "건" : g.label; }).join(" · ");
+  }
+
   /* ---------- CDR 비교 ---------- */
   var CDR_NAMES = { H: ["CDR-H1", "CDR-H2", "CDR-H3"], L: ["CDR-L1", "CDR-L2", "CDR-L3"] };
   function cdrOf(r, name) { return r.cdrs.filter(function (c) { return c.name === name; })[0]; }
@@ -1553,6 +1563,6 @@
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
-    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv
+    fileButton: fileButton, sourceTag: sourceTag, cdrDelta: cdrDelta, frDelta: frDelta, compareTable: compareTable, toCompareTsv: toCompareTsv, belowFold: belowFold
   };
 });
