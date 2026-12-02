@@ -1196,11 +1196,29 @@
     var lines = t.split(/\r?\n/).filter(function (l) { return l.trim(); });
     if (lines.every(function (l) { return l.indexOf("\t") >= 0; })) return ".tsv";
     if (lines.every(function (l) { return l.indexOf(",") >= 0; })) return ".csv";
+    if (pastedTable(t)) return ".tsv";
     // One domain per line (a single column copied from Excel). A wrapped single sequence
     // has short lines (60-80 residues with a shorter last line), so require every line to
     // be a whole domain by itself.
     if (lines.length >= 2 && lines.every(function (l) { var n = l.replace(/\s+/g, "").length; return n >= 70 && n <= 200; })) return ".tsv";
     return "";
+  }
+
+  /**
+   * A table pasted with the text around it -- copied out of an e-mail with the sentence above it
+   * and the greeting below, cells joined by tabs. That paste used to be read as one sequence
+   * ('분석 가능한 서열 없음'). Returns {text, dropped}: the lines from the first to the last line
+   * holding a tab, and how many non-empty lines outside them were left out; or null when fewer
+   * than two lines hold a tab or a non-empty line between them holds none (not one table).
+   */
+  function pastedTable(text) {
+    var lines = String(text).split(/\r?\n/), tabbed = [], i;
+    for (i = 0; i < lines.length; i++) if (lines[i].indexOf("\t") >= 0) tabbed.push(i);
+    if (tabbed.length < 2) return null;
+    var first = tabbed[0], last = tabbed[tabbed.length - 1];
+    for (i = first; i <= last; i++) if (lines[i].trim() && lines[i].indexOf("\t") < 0) return null;
+    var dropped = lines.filter(function (l, k) { return (k < first || k > last) && l.trim(); }).length;
+    return { text: lines.slice(first, last + 1).join("\n"), dropped: dropped };
   }
 
   /* ------------------------------------------------------------------ exports */
@@ -1611,7 +1629,7 @@
     applyRules: applyRules, withRuleResults: withRuleResults, categories: categories, buildRows: buildRows, tally: tally,
     filterRows: filterRows, sortRows: sortRows, sharedCdrs: sharedCdrs, similarCdr3: similarCdr3, diffCdr: diffCdr, parseSubstitutions: parseSubstitutions, applySubstitutions: applySubstitutions,
     variantName: variantName, regionAt: regionAt, regionsOf: regionsOf, diffRegions: diffRegions, refLine: refLine, refNotes: refNotes, refOfRows: refOfRows, diffHits: diffHits, motifTable: motifTable, withoutEntry: withoutEntry, niceTicks: niceTicks, placeLabels: placeLabels, nearestPoint: nearestPoint,
-    combineEntries: combineEntries, pastedKind: pastedKind, stripNumbering: stripNumbering, pairKey: pairKey, pairName: pairName, pairMap: pairMap, antibodyUnits: antibodyUnits, preferredUnit: preferredUnit,
+    combineEntries: combineEntries, pastedKind: pastedKind, pastedTable: pastedTable, stripNumbering: stripNumbering, pairKey: pairKey, pairName: pairName, pairMap: pairMap, antibodyUnits: antibodyUnits, preferredUnit: preferredUnit,
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,

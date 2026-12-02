@@ -4151,11 +4151,29 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     var lines = t.split(/\r?\n/).filter(function (l) { return l.trim(); });
     if (lines.every(function (l) { return l.indexOf("\t") >= 0; })) return ".tsv";
     if (lines.every(function (l) { return l.indexOf(",") >= 0; })) return ".csv";
+    if (pastedTable(t)) return ".tsv";
     // One domain per line (a single column copied from Excel). A wrapped single sequence
     // has short lines (60-80 residues with a shorter last line), so require every line to
     // be a whole domain by itself.
     if (lines.length >= 2 && lines.every(function (l) { var n = l.replace(/\s+/g, "").length; return n >= 70 && n <= 200; })) return ".tsv";
     return "";
+  }
+
+  /**
+   * A table pasted with the text around it -- copied out of an e-mail with the sentence above it
+   * and the greeting below, cells joined by tabs. That paste used to be read as one sequence
+   * ('분석 가능한 서열 없음'). Returns {text, dropped}: the lines from the first to the last line
+   * holding a tab, and how many non-empty lines outside them were left out; or null when fewer
+   * than two lines hold a tab or a non-empty line between them holds none (not one table).
+   */
+  function pastedTable(text) {
+    var lines = String(text).split(/\r?\n/), tabbed = [], i;
+    for (i = 0; i < lines.length; i++) if (lines[i].indexOf("\t") >= 0) tabbed.push(i);
+    if (tabbed.length < 2) return null;
+    var first = tabbed[0], last = tabbed[tabbed.length - 1];
+    for (i = first; i <= last; i++) if (lines[i].trim() && lines[i].indexOf("\t") < 0) return null;
+    var dropped = lines.filter(function (l, k) { return (k < first || k > last) && l.trim(); }).length;
+    return { text: lines.slice(first, last + 1).join("\n"), dropped: dropped };
   }
 
   /* ------------------------------------------------------------------ exports */
@@ -4566,7 +4584,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     applyRules: applyRules, withRuleResults: withRuleResults, categories: categories, buildRows: buildRows, tally: tally,
     filterRows: filterRows, sortRows: sortRows, sharedCdrs: sharedCdrs, similarCdr3: similarCdr3, diffCdr: diffCdr, parseSubstitutions: parseSubstitutions, applySubstitutions: applySubstitutions,
     variantName: variantName, regionAt: regionAt, regionsOf: regionsOf, diffRegions: diffRegions, refLine: refLine, refNotes: refNotes, refOfRows: refOfRows, diffHits: diffHits, motifTable: motifTable, withoutEntry: withoutEntry, niceTicks: niceTicks, placeLabels: placeLabels, nearestPoint: nearestPoint,
-    combineEntries: combineEntries, pastedKind: pastedKind, stripNumbering: stripNumbering, pairKey: pairKey, pairName: pairName, pairMap: pairMap, antibodyUnits: antibodyUnits, preferredUnit: preferredUnit,
+    combineEntries: combineEntries, pastedKind: pastedKind, pastedTable: pastedTable, stripNumbering: stripNumbering, pairKey: pairKey, pairName: pairName, pairMap: pairMap, antibodyUnits: antibodyUnits, preferredUnit: preferredUnit,
     cleanNote: cleanNote, withReview: withReview, reviewFromJson: reviewFromJson, entriesFromResult: entriesFromResult, joinReviews: joinReviews, sameRules: sameRules, cleanRecent: cleanRecent, cleanUi: cleanUi, cleanRules: cleanRules, ruleSetToText: ruleSetToText, ruleSetFromText: ruleSetFromText,
     withPartnersAdjacent: withPartnersAdjacent, toCsv: toCsv, toTsv: toTsv, hitsTable: hitsTable, toHitsTsv: toHitsTsv, toFasta: toFasta, toMailText: toMailText, nameWriter: nameWriter,
     markedCdr: markedCdr, onePageFragment: onePageFragment, onePageDoc: onePageDoc, SHEET_PAGE: SHEET_PAGE, sheetPages: sheetPages, markedChain: markedChain, chainAfterName: chainAfterName,
@@ -4743,13 +4761,18 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       return [own.entries, `JSON 결과 (${fileName})`, own.lost];
     }
   }
-  /** Read pasted or loaded text. Pasted tables and JSON go through the engine's own readers. */
+  /**
+   * Read pasted or loaded text. Pasted tables and JSON go through the engine's own readers; a
+   * pasted table is read without the lines around it (ABUI.pastedTable), and their count comes
+   * fourth: [entries, source, lost, dropped].
+   */
   function readText(text, fileName) {
     if (fileName) return /\.json$/i.test(fileName) ? readJson(text, fileName) : ABCHECK.readInput(text, fileName);
     const kind = ABUI.pastedKind(text);
     if (!kind) return ABCHECK.readInput(text, "");
     if (kind === ".json") { const got = readJson(text, "pasted.json"); return [got[0], "붙여넣은 JSON", got[2]]; }
-    return [ABCHECK.readInput(text, "pasted" + kind)[0], "붙여넣은 표"];
+    const table = kind === ".tsv" ? ABUI.pastedTable(text) : null;
+    return [ABCHECK.readInput(table ? table.text : text, "pasted" + kind)[0], "붙여넣은 표", 0, table ? table.dropped : 0];
   }
   const pad = (n) => String(n).padStart(2, "0");
   /** abcheck[-kind][-input]-YYYYMMDD-HHMM.ext: two panels saved in one minute no longer share a name. */
@@ -5666,7 +5689,7 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
     const p = state.payload || ABCHECK.analyze([], 7.4);
     return `<div class="titlebar"><h1>사용법</h1></div>
       <section class="card guide"><h2>입력</h2><dl>
-        <dt>붙여넣기</dt><dd>서열 하나 · FASTA 여러 개 · 엑셀 표(이름, 서열 두 열, 또는 항체 한 줄에 이름 · VH · VL 열 — 한 줄이 '이름 VH' · '이름 VL' 두 서열이 되어 한 항체로 묶임)</dd>
+        <dt>붙여넣기</dt><dd>서열 하나 · FASTA 여러 개 · 엑셀 표(이름, 서열 두 열, 또는 항체 한 줄에 이름 · VH · VL 열 — 한 줄이 '이름 VH' · '이름 VL' 두 서열이 되어 한 항체로 묶임). 메일에서 문장째 복사한 표는 탭으로 나뉜 줄만 읽음</dd>
         <dt>파일</dt><dd>FASTA · CSV · TSV · 엑셀(.xlsx) · JSON 여러 개를 한 번에 끌어다 놓기. 엑셀은 서열 · VH · VL 열 이름이 있는 첫 시트를 읽음 (옛 .xls 는 .xlsx 로 저장 후)</dd>
         <dt>표 머리글</dt><dd>서열 · VH · VL 열 이름이 있는 줄부터 표로 읽음 (위 10줄 안). 그 위 제목 · 작성일 줄은 건너뜀. 이름은 id · 이름 · Clone · 클론 · Antibody · 항체 · Sample 열, 없으면 번호 · No. 열</dd>
         <dt>번호 섞인 복사</dt><dd>위치 번호 · 끝의 * 가 섞인 서열은 오류 아래 버튼으로 한 번에 지움. 서열 중간의 * 는 지우지 않음</dd>
@@ -5920,7 +5943,10 @@ kbd { font-family: var(--fm); font-size: 13px; border: 1px solid var(--line); bo
       const out = $("detect");
       if (!out || !document.contains(ta)) return;      // the debounce can fire after this screen was left
       if (!ta.value.trim()) { out.textContent = ""; return; }
-      try { const [entries, source] = readText(ta.value, state.fileName); out.textContent = `${source} · 서열 ${entries.length}개`; }
+      try {
+        const [entries, source, , dropped] = readText(ta.value, state.fileName);
+        out.textContent = `${source} · 서열 ${entries.length}개` + (dropped ? ` · 표 밖 ${dropped}줄 제외` : "");
+      }
       catch (e) {
         // the reason used to wait for 분석; its first sentence says what to fix while typing
         console.warn("abcheck: pasted text not readable yet", e);

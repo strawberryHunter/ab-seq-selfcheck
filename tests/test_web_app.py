@@ -544,6 +544,30 @@ def test_pasted_tables_are_recognised():
 
 
 @needs_node
+def test_table_pasted_with_the_mail_around_it_is_read_as_the_table():
+    """Round 53: a table copied out of an e-mail with the sentence above it (Chrome joins the cells
+    with tabs, the sentence has none) was read as one sequence: '분석 가능한 서열 없음', and the
+    page offered to delete its digits."""
+    out = _node("""
+      const s = entries.map(e => e[1]);
+      const table = "No.\\tClone ID\\tVH\\tVL\\n1\\tC-01\\t" + s[0] + "\\t" + s[2] + "\\n2\\tC-02\\t" + s[1] + "\\t\\n";
+      const mail = "안녕하세요, 업체 담당입니다.\\n\\n요청하신 Lot 2611 후보 서열 공유드립니다.\\n\\n" + table + "확인 부탁드립니다.\\n감사합니다.";
+      const read = (t) => ABCHECK.readInput(ABUI.pastedTable(t).text, "pasted.tsv")[0].map(e => e[0]);
+      console.log(JSON.stringify({
+        kind: ABUI.pastedKind(mail), got: ABUI.pastedTable(mail).dropped, names: read(mail),
+        digits: ABUI.stripNumbering(mail).digits,
+        whole: ABUI.pastedTable(table).dropped,
+        gap: ABUI.pastedTable("a\\tb\\nnote\\nc\\td"),
+        one: ABUI.pastedTable("제목\\nid\\t" + s[0]),
+        noTab: ABUI.pastedTable(s[0] + "\\n" + s[1])}));""")
+    assert out["kind"] == ".tsv" and out["got"] == 4
+    assert out["names"] == ["C-01 VH", "C-01 VL", "C-02 VH"]
+    assert out["digits"] == 0                      # no '숫자 지우고 분석' offer for a table
+    assert out["whole"] == 0
+    assert out["gap"] is None and out["one"] is None and out["noTab"] is None
+
+
+@needs_node
 def test_position_numbers_and_closing_stop_are_removed_on_request():
     out = _node("""
       const seq = entries[0][1];
