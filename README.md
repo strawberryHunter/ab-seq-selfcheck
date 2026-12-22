@@ -14,6 +14,10 @@ so proprietary sequences never leave the machine.
 
 **English** · [한국어](README.ko.md)
 
+![46-second demo with Korean captions: paste a FASTA panel, analyse, review list, one candidate, panel views, copy for Excel](docs/demo.gif)
+
+The same clip at 1920×1080: [docs/demo.mp4](docs/demo.mp4). It was recorded from the real page in headless Chrome with the synthetic sequences of this repository.
+
 ![AbCheck in the browser: eight antibodies pasted as FASTA, listed as VH+VL pairs with the triage result of each chain](docs/img/app-list.png)
 
 ```bash
