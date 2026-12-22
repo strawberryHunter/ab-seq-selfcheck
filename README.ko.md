@@ -11,10 +11,6 @@
 
 **[English](README.md)** · 한국어
 
-![46초 데모: FASTA 패널 붙여넣기 → 분석 → 검토 목록 → 후보 상세 → 패널 보기 → Excel용 복사](docs/demo.gif)
-
-같은 영상의 1920×1080 판: [docs/demo.mp4](docs/demo.mp4). 실제 페이지를 헤드리스 Chrome에서 조작해 찍었고 서열은 이 저장소의 합성 예시다.
-
 ![브라우저의 AbCheck: FASTA 로 붙여넣은 항체 8개가 VH+VL 짝으로, 체인마다 선별 결과와 함께 나온 화면](docs/img/app-list.png)
 
 ```bash
